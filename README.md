@@ -52,4 +52,6 @@ The **MediTrack → Cloudflare deployment** n8n workflow listens for pushes to `
 
 GitHub Actions uses the `CLOUDFLARE_ACCOUNT_ID` repository variable and the `CLOUDFLARE_API_TOKEN` Actions secret. The AI key stays in Cloudflare. To verify a build without publishing, run the GitHub Actions workflow on `main` with the current commit SHA and `dry_run` enabled.
 
+Check **Executions** in n8n if a push does not start a GitHub Actions run. Check the run's logs if the build or deployment fails. To pause automatic deployments, unpublish the n8n workflow.
+
 After deployment, sign in on the custom domain and try a package scan and a medicine question.
