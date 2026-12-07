@@ -48,10 +48,10 @@ For later deployments, omit `--secrets-file .dev.vars` to keep the existing Work
 
 ### Automatic deployment
 
-The **MediTrack → Cloudflare deployment** n8n workflow listens for pushes to `main` and dispatches the [GitHub Actions deploy workflow](.github/workflows/deploy-cloudflare.yml). Actions tests, lints, and builds the checked-out commit before publishing it. A run skips publishing if a newer commit has reached `main`.
+Pushes to `main` trigger the [GitHub Actions deploy workflow](.github/workflows/deploy-cloudflare.yml). It tests, lints, and builds the commit before publishing it to Cloudflare Workers. A run skips publishing if a newer commit has reached `main`.
 
-GitHub Actions uses the `CLOUDFLARE_ACCOUNT_ID` repository variable and the `CLOUDFLARE_API_TOKEN` Actions secret. The AI key stays in Cloudflare. To verify a build without publishing, run the GitHub Actions workflow on `main` with the current commit SHA and `dry_run` enabled.
+GitHub Actions uses the `CLOUDFLARE_ACCOUNT_ID` repository variable and the `CLOUDFLARE_API_TOKEN` Actions secret. The AI key stays in Cloudflare. To verify a build without publishing, run the workflow manually on `main` and leave `dry_run` enabled.
 
-Check **Executions** in n8n if a push does not start a GitHub Actions run. Check the run's logs if the build or deployment fails. To pause automatic deployments, unpublish the n8n workflow.
+Check the GitHub Actions run's logs if a build or deployment fails. To pause automatic deployments, disable the workflow in GitHub Actions.
 
 After deployment, sign in on the custom domain and try a package scan and a medicine question.
