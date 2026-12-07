@@ -1,0 +1,437 @@
+'use client';
+
+import React, { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import {
+  Bell,
+  Calendar,
+  Clock,
+  Edit3,
+  FileText,
+  Package,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { Drawer, DrawerHeader } from '@astryxdesign/core/Drawer';
+import { TabList, Tab } from '@astryxdesign/core/TabList';
+import { VStack, HStack } from '@astryxdesign/core/Stack';
+import { Button } from '@astryxdesign/core/Button';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { Text } from '@astryxdesign/core/Text';
+import { Heading } from '@astryxdesign/core/Heading';
+import { Divider } from '@astryxdesign/core/Divider';
+import { List, ListItem } from '@astryxdesign/core/List';
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from '@astryxdesign/core/SegmentedControl';
+import { Section } from '@astryxdesign/core/Section';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { Banner } from '@astryxdesign/core/Banner';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
+import {
+  formatExpiryDate,
+  formatRelativeExpiry,
+  getExpiryStatus,
+  getStatusDotVariant,
+  getStatusLabel,
+  type Medicine,
+} from '@/lib/medicine-utils';
+
+interface MedicineDetailDrawerProps {
+  medicine: Medicine | null;
+  isOpen: boolean;
+  isAiLoading: boolean;
+  isSaving: boolean;
+  aiError: string | null;
+  detailError: string | null;
+  onOpenChange: (isOpen: boolean) => void;
+  onEdit: (medicine: Medicine) => void;
+  onDelete: (id: string) => Promise<void>;
+  onChangeReminder: (id: string, days: number) => Promise<void>;
+  onChangeDose: (id: string, time: string, action: 'add' | 'remove') => Promise<void>;
+  onGenerateAiReport: (medicine: Medicine) => Promise<void>;
+}
+
+const PRESET_TIMES = ['08:00', '13:00', '20:00'] as const;
+const REMINDER_DAYS = ['3', '7', '14', '30'] as const;
+
+export default function MedicineDetailDrawer({
+  medicine,
+  isOpen,
+  isAiLoading,
+  isSaving,
+  aiError,
+  detailError,
+  onOpenChange,
+  onEdit,
+  onDelete,
+  onChangeReminder,
+  onChangeDose,
+  onGenerateAiReport,
+}: MedicineDetailDrawerProps) {
+  const [activeTab, setActiveTab] = useState<'overview' | 'schedule' | 'report'>(
+    'overview'
+  );
+  const [newTime, setNewTime] = useState('08:00');
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const currentMed = medicine;
+  if (!currentMed) return null;
+
+  const status = getExpiryStatus(
+    currentMed.expiry,
+    currentMed.reminderDaysBeforeExpiry ?? 30
+  );
+  const schedule = [...(currentMed.dosageSchedule ?? [])].sort();
+  const reminderDays = currentMed.reminderDaysBeforeExpiry ?? 30;
+
+  const handleAddTime = async (timeToAdd: string) => {
+    const normalized = timeToAdd.trim();
+    if (!normalized || schedule.includes(normalized)) return;
+    await onChangeDose(currentMed.id, normalized, 'add');
+  };
+
+  const handleRemoveTime = async (timeToRemove: string) => {
+    await onChangeDose(currentMed.id, timeToRemove, 'remove');
+  };
+
+  const handleConfirmDelete = async () => {
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      await onDelete(currentMed.id);
+      setIsDeleteConfirmOpen(false);
+      onOpenChange(false);
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : 'Could not remove the medicine.');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  return (
+    <>
+      <Drawer
+        isOpen={isOpen}
+        onOpenChange={onOpenChange}
+        side="end"
+        width={480}
+        label={currentMed.name}
+        purpose="info"
+      >
+        <DrawerHeader
+          title={currentMed.name}
+          subtitle={currentMed.purpose || 'General medication'}
+          onOpenChange={onOpenChange}
+          endContent={
+            <IconButton
+              label="Edit medicine"
+              variant="ghost"
+              size="sm"
+              icon={<Edit3 className="w-4 h-4" />}
+              onClick={() => onEdit(currentMed)}
+            />
+          }
+          hasDivider
+        />
+
+        <VStack gap={4} paddingBlockStart={3}>
+          {detailError && <Banner status="error" title={detailError} />}
+          <HStack justify="between" align="center" wrap="wrap" gap={2}>
+            <HStack gap={2} align="center">
+              <StatusDot
+                variant={getStatusDotVariant(status)}
+                label={getStatusLabel(status)}
+              />
+              <Text weight="semibold">{getStatusLabel(status)}</Text>
+              <Text color="secondary">·</Text>
+              <Text color="secondary" hasTabularNumbers>
+                {formatRelativeExpiry(currentMed.expiry)}
+              </Text>
+            </HStack>
+
+            <Text type="supporting" color="secondary" hasTabularNumbers>
+              Exp {formatExpiryDate(currentMed.expiry)}
+            </Text>
+          </HStack>
+
+          <TabList
+            value={activeTab}
+            onChange={(val) =>
+              setActiveTab(val as 'overview' | 'schedule' | 'report')
+            }
+            layout="fill"
+            hasDivider
+          >
+            <Tab value="overview" label="Overview" />
+            <Tab
+              value="schedule"
+              label={
+                schedule.length > 0
+                  ? `Schedule (${schedule.length})`
+                  : 'Schedule'
+              }
+            />
+            <Tab value="report" label="AI Report" />
+          </TabList>
+
+          {activeTab === 'overview' && (
+            <VStack gap={4}>
+              <MetadataList columns={2} label={{ position: 'top' }}>
+                <MetadataListItem
+                  label="Expiry Date"
+                  icon={<Calendar className="w-4 h-4 text-secondary" />}
+                >
+                  <Text hasTabularNumbers>
+                    {formatExpiryDate(currentMed.expiry)}
+                  </Text>
+                </MetadataListItem>
+
+                <MetadataListItem
+                  label="Quantity"
+                  icon={<Package className="w-4 h-4 text-secondary" />}
+                >
+                  <Text>{currentMed.quantity || 'Not specified'}</Text>
+                </MetadataListItem>
+
+                <MetadataListItem
+                  label="Manufacturer"
+                  icon={<FileText className="w-4 h-4 text-secondary" />}
+                >
+                  <Text>{currentMed.manufacturer || 'Not specified'}</Text>
+                </MetadataListItem>
+
+                <MetadataListItem
+                  label="Expiry Alert Window"
+                  icon={<Bell className="w-4 h-4 text-secondary" />}
+                >
+                  <Text hasTabularNumbers>{reminderDays} days before expiry</Text>
+                </MetadataListItem>
+              </MetadataList>
+
+              {currentMed.notes && (
+                <Section variant="muted" padding={3}>
+                  <VStack gap={1}>
+                    <Heading level={5}>Notes</Heading>
+                    <Text color="secondary">{currentMed.notes}</Text>
+                  </VStack>
+                </Section>
+              )}
+
+              <Divider />
+
+              <HStack gap={2} wrap="wrap">
+                <Button
+                  variant="primary"
+                  label="Edit Details"
+                  icon={<Edit3 className="w-4 h-4" />}
+                  onClick={() => onEdit(currentMed)}
+                />
+                <Button
+                  variant="secondary"
+                  label={
+                    currentMed.aiDetails ? 'View Safety Report' : 'Generate AI Report'
+                  }
+                  icon={<Sparkles className="w-4 h-4" />}
+                  onClick={() => {
+                    setActiveTab('report');
+                    if (!currentMed.aiDetails && !isAiLoading) {
+                      void onGenerateAiReport(currentMed);
+                    }
+                  }}
+                />
+                <Button
+                  variant="ghost"
+                  label="Remove"
+                  icon={<Trash2 className="w-4 h-4 text-error" />}
+                  onClick={() => setIsDeleteConfirmOpen(true)}
+                />
+              </HStack>
+            </VStack>
+          )}
+
+          {activeTab === 'schedule' && (
+            <VStack gap={5}>
+              <VStack gap={2}>
+                <HStack justify="between" align="center">
+                  <Heading level={4}>Daily Dosage Times</Heading>
+                  {isSaving && (
+                    <Text type="supporting" color="secondary">
+                      Saving...
+                    </Text>
+                  )}
+                </HStack>
+                <Text type="supporting" color="secondary">
+                  Add recurring times to keep this medicine in your daily schedule.
+                </Text>
+
+                <HStack gap={2} align="center" wrap="wrap" paddingBlockStart={1}>
+                  <input
+                    aria-label="Custom dosage time"
+                    type="time"
+                    value={newTime}
+                    onChange={(e) => setNewTime(e.target.value)}
+                    className="h-9 px-3 rounded-md border border-border bg-surface text-primary font-mono text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+                  />
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    label="Add Time"
+                    icon={<Plus className="w-4 h-4" />}
+                    isDisabled={isSaving || schedule.includes(newTime)}
+                    onClick={() => void handleAddTime(newTime)}
+                  />
+                </HStack>
+
+                <HStack gap={1.5} wrap="wrap" paddingBlockStart={1}>
+                  {PRESET_TIMES.map((preset) => (
+                    <Button
+                      key={preset}
+                      size="sm"
+                      variant="secondary"
+                      label={`+ ${preset}`}
+                      isDisabled={isSaving || schedule.includes(preset)}
+                      onClick={() => void handleAddTime(preset)}
+                    />
+                  ))}
+                </HStack>
+              </VStack>
+
+              {schedule.length === 0 ? (
+                <Section variant="muted" padding={4}>
+                  <EmptyState
+                    isCompact
+                    title="No dosage reminders yet"
+                    description="Add a daily time above to track doses for this medicine."
+                    icon={<Clock className="w-6 h-6 text-secondary" />}
+                  />
+                </Section>
+              ) : (
+                <List density="compact" hasDividers>
+                  {schedule.map((time) => (
+                    <ListItem
+                      key={time}
+                      itemKey={time}
+                      label={
+                        <Text weight="semibold" hasTabularNumbers>
+                          {time}
+                        </Text>
+                      }
+                      description="Daily reminder"
+                      startContent={<Clock className="w-4 h-4 text-accent" />}
+                      endContent={
+                        <IconButton
+                          label={`Remove ${time}`}
+                          variant="ghost"
+                          size="sm"
+                          icon={<X className="w-4 h-4" />}
+                          isDisabled={isSaving}
+                          onClick={() => void handleRemoveTime(time)}
+                        />
+                      }
+                    />
+                  ))}
+                </List>
+              )}
+
+              <Divider />
+
+              <VStack gap={2}>
+                <Heading level={4}>Expiry Alert Lead Time</Heading>
+                <Text type="supporting" color="secondary">
+                  Flag this medicine as expiring soon when within this window.
+                </Text>
+                <SegmentedControl
+                  label="Expiry alert lead time"
+                  layout="fill"
+                  size="sm"
+                  value={String(reminderDays)}
+                  isDisabled={isSaving}
+                  onChange={(val) => void onChangeReminder(currentMed.id, Number(val))}
+                >
+                  {REMINDER_DAYS.map((d) => (
+                    <SegmentedControlItem key={d} value={d} label={`${d}d`} />
+                  ))}
+                </SegmentedControl>
+              </VStack>
+            </VStack>
+          )}
+
+          {activeTab === 'report' && (
+            <VStack gap={4}>
+              {aiError && <Banner status="error" title={aiError} />}
+
+              {!currentMed.aiDetails ? (
+                <Section variant="muted" padding={5}>
+                  <EmptyState
+                    isCompact
+                    title="AI Safety Report"
+                    description={`Generate a clinical reference for ${currentMed.name} covering uses, dosage guidance, side effects, and storage.`}
+                    icon={<Sparkles className="w-6 h-6 text-accent" />}
+                    actions={
+                      <Button
+                        variant="primary"
+                        label={
+                          isAiLoading ? 'Generating Report...' : 'Generate Safety Report'
+                        }
+                        icon={<Sparkles className="w-4 h-4" />}
+                        isLoading={isAiLoading}
+                        onClick={() => void onGenerateAiReport(currentMed)}
+                      />
+                    }
+                  />
+                </Section>
+              ) : (
+                <VStack gap={3}>
+                  <HStack justify="between" align="center">
+                    <HStack gap={1.5} align="center">
+                      <Sparkles className="w-4 h-4 text-accent" />
+                      <Heading level={4}>Clinical Reference</Heading>
+                    </HStack>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      label="Refresh"
+                      icon={<RefreshCw className="w-3.5 h-3.5" />}
+                      isLoading={isAiLoading}
+                      onClick={() => void onGenerateAiReport(currentMed)}
+                    />
+                  </HStack>
+
+                  <Section variant="muted" padding={4}>
+                    <div className="prose prose-sm max-w-none text-primary prose-headings:text-primary prose-strong:text-primary prose-li:text-secondary prose-p:text-secondary">
+                      <ReactMarkdown disallowedElements={['img']}>{currentMed.aiDetails}</ReactMarkdown>
+                    </div>
+                  </Section>
+                </VStack>
+              )}
+            </VStack>
+          )}
+        </VStack>
+      </Drawer>
+
+      <AlertDialog
+        isOpen={isDeleteConfirmOpen}
+        onOpenChange={(open) => {
+          setIsDeleteConfirmOpen(open);
+          setDeleteError(null);
+        }}
+        title={`Remove ${currentMed.name}?`}
+        description={deleteError || 'This permanently deletes the medicine record and its dosage schedule from your cabinet.'}
+        actionLabel="Remove Medicine"
+        cancelLabel="Keep"
+        actionVariant="destructive"
+        isActionLoading={isDeleting}
+        onAction={handleConfirmDelete}
+      />
+    </>
+  );
+}

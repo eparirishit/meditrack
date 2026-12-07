@@ -1,0 +1,12 @@
+node_modules/
+.next/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.cloudflare/
+.vinext/
+dist/
+*.tsbuildinfo
+.dev.vars*

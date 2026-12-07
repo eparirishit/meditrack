@@ -1,0 +1,46 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default prevent all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidMedicine(data) {
+      return data.keys().hasAll(['name', 'expiry', 'userId']) &&
+             data.name is string && data.name.size() <= 200 &&
+             data.expiry is string && data.expiry.size() <= 20 &&
+             data.userId == request.auth.uid &&
+             (!('purpose' in data) || data.purpose is string) &&
+             (!('aiDetails' in data) || data.aiDetails is string) &&
+             (!('dosageSchedule' in data) || data.dosageSchedule is list) &&
+             (!('reminderDaysBeforeExpiry' in data) || data.reminderDaysBeforeExpiry is number);
+    }
+
+    match /medicines/{medicineId} {
+      allow read, list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      
+      allow create: if isSignedIn() && 
+                      isValidMedicine(request.resource.data) &&
+                      request.resource.data.createdAt == request.time;
+      
+      allow update: if isSignedIn() && 
+                      isOwner(resource.data.userId) &&
+                      isValidMedicine(request.resource.data) &&
+                      request.resource.data.updatedAt == request.time &&
+                      request.resource.data.userId == resource.data.userId &&
+                      request.resource.data.createdAt == resource.data.createdAt;
+      
+      allow delete: if isSignedIn() && isOwner(resource.data.userId);
+    }
+  }
+}
