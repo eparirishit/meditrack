@@ -538,10 +538,7 @@ export default function Dashboard() {
                       size: 'lg',
                       isIconOnly: true,
                       icon: <Plus aria-hidden="true" className="size-6" />,
-                      elevation: activeNav === 'cabinet' ? 'med' : 'none',
-                      className: activeNav === 'cabinet'
-                        ? 'fixed bottom-4 end-4 z-20 size-14 rounded-full md:hidden'
-                        : 'size-11 rounded-full md:hidden',
+                      className: 'size-11 shrink-0 rounded-md md:hidden',
                     }}
                     items={[
                       {
@@ -577,7 +574,7 @@ export default function Dashboard() {
               role="main"
             >
               {activeNav === 'cabinet' && (
-                <VStack gap={5} className="max-md:pb-20">
+                <VStack gap={5}>
                   {expiryAlertCount > 0 && dismissedExpiryAlert !== expiryAlertKey && (
                     <Banner
                       status={expiryAlert === 'expired' ? 'error' : 'warning'}
