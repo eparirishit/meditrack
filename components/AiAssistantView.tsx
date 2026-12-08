@@ -13,7 +13,7 @@ import {
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { VStack, HStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
-import { Spinner } from '@astryxdesign/core/Spinner';
+import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { Banner } from '@astryxdesign/core/Banner';
 import { getMedicineDetails } from '@/lib/medicine-ai';
 import type { Medicine } from '@/lib/medicine-utils';
@@ -165,10 +165,12 @@ export default function AiAssistantView({ medicines, userId }: AiAssistantViewPr
             {isResponding && (
               <ChatMessage sender="assistant" name="MediTrack Reference">
                 <ChatMessageBubble variant="filled">
-                  <HStack gap={2} align="center">
-                    <Spinner size="sm" />
-                    <span>Checking medication reference...</span>
-                  </HStack>
+                  <Text role="status" className="sr-only">Checking medication reference</Text>
+                  <VStack gap={2} aria-busy="true" className="w-44 max-w-full sm:w-56">
+                    <Skeleton height="var(--spacing-3)" />
+                    <Skeleton width="75%" height="var(--spacing-3)" index={1} />
+                    <Skeleton width="50%" height="var(--spacing-3)" index={2} />
+                  </VStack>
                 </ChatMessageBubble>
               </ChatMessage>
             )}
