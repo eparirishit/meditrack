@@ -7,10 +7,11 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
-import { motion } from 'motion/react';
 import { scanMedicine, type ScannedMedicineResult } from '@/lib/medicine-ai';
 import { prepareScanPhoto } from '@/lib/scan-photo';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { Layout, LayoutContent, LayoutFooter } from '@astryxdesign/core/Layout';
+import { Heading } from '@astryxdesign/core/Heading';
 import { VStack, HStack } from '@astryxdesign/core/Stack';
 import { Button } from '@astryxdesign/core/Button';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -186,157 +187,161 @@ export default function MedicineScanner({
     }
   };
 
+  const cameraUnavailable = !capturedImage && cameraState === 'unavailable';
+
   return (
     <Dialog
       isOpen
       onOpenChange={handleOpenChange}
-      width={540}
-      maxHeight="90dvh"
+      width={720}
+      maxHeight="92dvh"
+      padding={0}
       purpose="info"
     >
-      <DialogHeader
-        title="Scan Medicine Packaging"
-        subtitle="Take or upload a packaging photo. Extract Details sends it to the AI provider."
-        onOpenChange={handleOpenChange}
-        hasDivider
-      />
+      <Layout
+        padding={4}
+        header={
+          <DialogHeader
+            title="Scan Medicine Packaging"
+            subtitle="Take or upload a clear photo of the medicine label."
+            onOpenChange={handleOpenChange}
+            endContentEdgeCompensation="inline"
+            hasDivider
+            className="pb-4"
+          />
+        }
+        content={
+          <LayoutContent>
+            <VStack gap={3} paddingBlock={4}>
+              {errorMessage && <Banner status="error" title={errorMessage} />}
+              {cameraState === 'starting' && !capturedImage && (
+                <Text role="status" className="sr-only">Starting camera</Text>
+              )}
 
-      <VStack gap={4} paddingBlockStart={4}>
-        {errorMessage && <Banner status="error" title={errorMessage} />}
+              <HStack gap={3} align="stretch" className="flex-col sm:flex-row">
+                {cameraUnavailable ? (
+                  <VStack
+                    justify="center"
+                    padding={4}
+                    className="min-w-0 flex-1 rounded-lg border border-border bg-muted"
+                  >
+                    <EmptyState
+                      isCompact
+                      title="Camera access unavailable"
+                      description="Upload a photo from your device or retry the camera."
+                      icon={<Camera aria-hidden="true" className="size-7 text-accent" />}
+                    />
+                  </VStack>
+                ) : (
+                  <VStack
+                    aria-busy={!capturedImage && cameraState === 'starting'}
+                    className="relative aspect-4/3 min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-muted"
+                  >
+                    {capturedImage ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={capturedImage}
+                        alt="Captured medicine packaging"
+                        className="absolute inset-0 size-full object-contain"
+                      />
+                    ) : (
+                      <>
+                        <video
+                          ref={videoRef}
+                          autoPlay
+                          playsInline
+                          muted
+                          aria-label="Live camera preview"
+                          onLoadedMetadata={() => {
+                            videoRef.current?.play().catch(() => undefined);
+                          }}
+                          className="absolute inset-0 size-full object-cover"
+                        />
+                        {cameraState === 'starting' ? (
+                          <VStack className="pointer-events-none absolute inset-0">
+                            <Skeleton radius="none" />
+                          </VStack>
+                        ) : (
+                          <VStack
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-6 rounded-md border border-on-dark/60"
+                          />
+                        )}
+                      </>
+                    )}
+                  </VStack>
+                )}
 
-        {capturedImage ? (
-          <VStack gap={3}>
-            <VStack className="relative w-full aspect-[4/3] rounded-lg overflow-hidden border border-border bg-muted">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={capturedImage}
-                alt="Captured medicine packaging"
-                className="w-full h-full object-contain"
+                <VStack gap={2} padding={3} className="shrink-0 rounded-lg bg-muted sm:w-48">
+                  <Heading level={3}>{capturedImage ? 'Review your photo' : 'What to include'}</Heading>
+                  <Text type="supporting">
+                    {capturedImage
+                      ? 'Check that the medicine name and expiry date are readable.'
+                      : 'Keep the medicine name and expiry date in the frame. Avoid glare on the label.'}
+                  </Text>
+                  <Text type="supporting" color="secondary">
+                    Extract Details sends the photo to the AI provider.
+                  </Text>
+                </VStack>
+              </HStack>
+
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileSelect}
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                className="hidden"
               />
+              <canvas ref={canvasRef} className="hidden" />
             </VStack>
-
-            <HStack gap={2} justify="between" wrap="wrap">
-              <Button
-                variant="secondary"
-                label="Retake Photo"
-                icon={<RefreshCw className="w-4 h-4" />}
-                isDisabled={scanning || preparingPhoto}
-                onClick={handleRetake}
-              />
-              <HStack gap={2}>
+          </LayoutContent>
+        }
+        footer={
+          <LayoutFooter hasDivider padding={4}>
+            <HStack gap={2} justify="end" className="max-sm:grid max-sm:grid-cols-2">
+              {(capturedImage || cameraUnavailable) && (
                 <Button
                   variant="secondary"
-                  label="Choose Different File"
-                  icon={<Upload className="w-4 h-4" />}
+                  label={capturedImage ? 'Retake Photo' : 'Retry Camera'}
+                  icon={<RefreshCw aria-hidden="true" className="size-4" />}
                   isDisabled={scanning || preparingPhoto}
-                  onClick={() => fileInputRef.current?.click()}
+                  className="max-sm:min-h-11"
+                  onClick={handleRetake}
                 />
+              )}
+              <Button
+                variant={cameraUnavailable ? 'primary' : 'secondary'}
+                label={capturedImage ? 'Replace Photo' : 'Upload Photo'}
+                icon={<Upload aria-hidden="true" className="size-4" />}
+                isDisabled={scanning}
+                isLoading={preparingPhoto}
+                className="max-sm:min-h-11"
+                onClick={() => fileInputRef.current?.click()}
+              />
+              {capturedImage ? (
                 <Button
                   variant="primary"
                   label={scanning ? 'Extracting...' : 'Extract Details'}
-                  icon={<Sparkles className="w-4 h-4" />}
+                  icon={<Sparkles aria-hidden="true" className="size-4" />}
                   isLoading={scanning}
                   isDisabled={preparingPhoto}
+                  className="max-sm:col-span-2 max-sm:min-h-11"
                   onClick={handleExtract}
                 />
-              </HStack>
-            </HStack>
-          </VStack>
-        ) : cameraState === 'unavailable' ? (
-          <VStack gap={4} className="rounded-lg border border-border bg-muted p-6">
-            <EmptyState
-              isCompact
-              title="Camera access unavailable"
-              description="Allow browser camera permission to shoot directly, or upload a packaging photo from your device."
-              icon={<Camera className="w-7 h-7 text-accent" />}
-              actions={
-                <HStack gap={2} wrap="wrap" justify="center">
-                  <Button
-                    variant="secondary"
-                    label="Retry Camera"
-                    icon={<RefreshCw className="w-4 h-4" />}
-                    isDisabled={preparingPhoto}
-                    onClick={handleRetake}
-                  />
-                  <Button
-                    variant="primary"
-                    label="Upload Photo"
-                    icon={<Upload className="w-4 h-4" />}
-                    isLoading={preparingPhoto}
-                    onClick={() => fileInputRef.current?.click()}
-                  />
-                </HStack>
-              }
-            />
-          </VStack>
-        ) : (
-          <VStack gap={3}>
-            {cameraState === 'starting' && (
-              <Text role="status" className="sr-only">Starting camera</Text>
-            )}
-            <VStack
-              aria-busy={cameraState === 'starting'}
-              className="relative w-full aspect-[4/3] rounded-lg overflow-hidden border border-border bg-inverted"
-            >
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                onLoadedMetadata={() => {
-                  videoRef.current?.play().catch(() => undefined);
-                }}
-                className="w-full h-full object-cover"
-              />
-
-              {cameraState === 'starting' ? (
-                <VStack className="absolute inset-0 pointer-events-none">
-                  <Skeleton radius="none" />
-                </VStack>
-              ) : (
-                <VStack className="absolute inset-6 pointer-events-none border border-on-dark/30 rounded-md">
-                  <motion.div
-                    animate={{ opacity: [0.35, 0.85, 0.35] }}
-                    transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-                    className="w-full h-0.5 bg-accent mt-auto mb-auto"
-                  />
-                </VStack>
-              )}
-            </VStack>
-
-            <HStack gap={2} justify="between" align="center" wrap="wrap">
-              <Text type="supporting" color="secondary">
-                Frame the medicine name and expiry date clearly.
-              </Text>
-              <HStack gap={2}>
-                <Button
-                  variant="secondary"
-                  label="Upload Photo"
-                  icon={<Upload className="w-4 h-4" />}
-                  isLoading={preparingPhoto}
-                  onClick={() => fileInputRef.current?.click()}
-                />
+              ) : !cameraUnavailable && (
                 <Button
                   variant="primary"
                   label="Capture Photo"
-                  icon={<Camera className="w-4 h-4" />}
+                  icon={<Camera aria-hidden="true" className="size-4" />}
                   isDisabled={cameraState !== 'ready' || preparingPhoto}
+                  className="max-sm:min-h-11"
                   onClick={handleCapture}
                 />
-              </HStack>
+              )}
             </HStack>
-          </VStack>
-        )}
-
-        <input
-          type="file"
-          ref={fileInputRef}
-          onChange={handleFileSelect}
-          accept="image/jpeg,image/png,image/webp,image/gif"
-          className="hidden"
-        />
-        <canvas ref={canvasRef} className="hidden" />
-      </VStack>
+          </LayoutFooter>
+        }
+      />
     </Dialog>
   );
 }
