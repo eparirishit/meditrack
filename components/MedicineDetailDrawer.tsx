@@ -30,11 +30,12 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from '@astryxdesign/core/SegmentedControl';
-import { Section } from '@astryxdesign/core/Section';
+import { Card } from '@astryxdesign/core/Card';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { Banner } from '@astryxdesign/core/Banner';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
+import { useIsMobile } from '@/hooks/use-mobile';
 import {
   formatExpiryDate,
   formatRelativeExpiry,
@@ -79,6 +80,7 @@ export default function MedicineDetailDrawer({
   onChangeDose,
   onGenerateAiReport,
 }: MedicineDetailDrawerProps) {
+  const isMobile = useIsMobile();
   const [activeTab, setActiveTab] = useState<'overview' | 'schedule' | 'report'>(
     'overview'
   );
@@ -140,18 +142,21 @@ export default function MedicineDetailDrawer({
         onOpenChange={onOpenChange}
         side="end"
         width={480}
+        experimental={{ isFullWidthOnMobile: true }}
         label={currentMed.name}
         purpose="info"
       >
         <DrawerHeader
           title={currentMed.name}
           subtitle={currentMed.purpose || 'General medication'}
+          className="wrap-anywhere max-sm:[&_h2]:text-xl max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11"
           onOpenChange={onOpenChange}
           endContent={
             <IconButton
               label="Edit medicine"
               variant="ghost"
               size="sm"
+              className="max-sm:hidden"
               icon={<Edit3 className="w-4 h-4" />}
               onClick={() => onEdit(currentMed)}
             />
@@ -194,7 +199,7 @@ export default function MedicineDetailDrawer({
             <Tab
               value="schedule"
               label={
-                schedule.length > 0
+                !isMobile && schedule.length > 0
                   ? `Schedule (${schedule.length})`
                   : 'Schedule'
               }
@@ -237,12 +242,12 @@ export default function MedicineDetailDrawer({
               </MetadataList>
 
               {currentMed.notes && (
-                <Section variant="muted" padding={3}>
+                <Card variant="muted" padding={3}>
                   <VStack gap={1}>
                     <Heading level={5}>Notes</Heading>
                     <Text color="secondary">{currentMed.notes}</Text>
                   </VStack>
-                </Section>
+                </Card>
               )}
 
               <Divider />
@@ -251,11 +256,13 @@ export default function MedicineDetailDrawer({
                 <Button
                   variant="primary"
                   label="Edit Details"
+                  className="max-sm:min-h-11"
                   icon={<Edit3 className="w-4 h-4" />}
                   onClick={() => onEdit(currentMed)}
                 />
                 <Button
                   variant="secondary"
+                  className="max-sm:min-h-11"
                   label={
                     currentMed.aiDetails ? 'View Safety Report' : 'Generate AI Report'
                   }
@@ -270,6 +277,7 @@ export default function MedicineDetailDrawer({
                 <Button
                   variant="ghost"
                   label="Remove"
+                  className="max-sm:min-h-11"
                   icon={<Trash2 className="w-4 h-4 text-error" />}
                   onClick={() => setIsDeleteConfirmOpen(true)}
                 />
@@ -298,12 +306,13 @@ export default function MedicineDetailDrawer({
                     type="time"
                     value={newTime}
                     onChange={(e) => setNewTime(e.target.value)}
-                    className="h-9 px-3 rounded-md border border-border bg-surface text-primary font-mono text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+                    className="h-9 min-w-0 px-3 rounded-md border border-border bg-surface text-primary font-mono text-sm focus:outline-none focus:ring-2 focus:ring-accent max-sm:h-11 max-sm:flex-1"
                   />
                   <Button
                     variant="primary"
                     size="sm"
                     label="Add Time"
+                    className="max-sm:min-h-11"
                     icon={<Plus className="w-4 h-4" />}
                     isDisabled={isSaving || schedule.includes(newTime)}
                     onClick={() => void handleAddTime(newTime)}
@@ -317,6 +326,7 @@ export default function MedicineDetailDrawer({
                       size="sm"
                       variant="secondary"
                       label={`+ ${preset}`}
+                      className="max-sm:min-h-11"
                       isDisabled={isSaving || schedule.includes(preset)}
                       onClick={() => void handleAddTime(preset)}
                     />
@@ -325,14 +335,14 @@ export default function MedicineDetailDrawer({
               </VStack>
 
               {schedule.length === 0 ? (
-                <Section variant="muted" padding={4}>
+                <Card variant="muted" padding={4}>
                   <EmptyState
                     isCompact
                     title="No dosage reminders yet"
                     description="Add a daily time above to track doses for this medicine."
                     icon={<Clock className="w-6 h-6 text-secondary" />}
                   />
-                </Section>
+                </Card>
               ) : (
                 <List density="compact" hasDividers>
                   {schedule.map((time) => (
@@ -351,6 +361,7 @@ export default function MedicineDetailDrawer({
                           label={`Remove ${time}`}
                           variant="ghost"
                           size="sm"
+                          className="max-sm:min-h-11 max-sm:min-w-11"
                           icon={<X className="w-4 h-4" />}
                           isDisabled={isSaving}
                           onClick={() => void handleRemoveTime(time)}
@@ -389,7 +400,7 @@ export default function MedicineDetailDrawer({
               {aiError && <Banner status="error" title={aiError} />}
 
               {!currentMed.aiDetails ? (
-                <Section variant="muted" padding={5}>
+                <Card variant="muted" padding={5}>
                   <VStack gap={3}>
                     <EmptyState
                       isCompact
@@ -400,6 +411,7 @@ export default function MedicineDetailDrawer({
                         <Button
                           variant="primary"
                           label="Generate Safety Report"
+                          className="max-sm:min-h-11"
                           icon={<Sparkles className="w-4 h-4" />}
                           isDisabled={isAiLoading}
                           onClick={() => void onGenerateAiReport(currentMed)}
@@ -408,7 +420,7 @@ export default function MedicineDetailDrawer({
                     />
                     {isAiLoading && reportSkeleton}
                   </VStack>
-                </Section>
+                </Card>
               ) : (
                 <VStack gap={3}>
                   <HStack justify="between" align="center">
@@ -420,19 +432,20 @@ export default function MedicineDetailDrawer({
                       variant="ghost"
                       size="sm"
                       label="Refresh"
+                      className="max-sm:min-h-11"
                       icon={<RefreshCw className="w-3.5 h-3.5" />}
                       isDisabled={isAiLoading}
                       onClick={() => void onGenerateAiReport(currentMed)}
                     />
                   </HStack>
 
-                  <Section variant="muted" padding={4}>
+                  <Card variant="muted" padding={4}>
                     {isAiLoading ? reportSkeleton : (
                       <VStack className="prose prose-sm max-w-none text-primary prose-headings:text-primary prose-strong:text-primary prose-li:text-secondary prose-p:text-secondary">
                         <ReactMarkdown disallowedElements={['img']}>{currentMed.aiDetails}</ReactMarkdown>
                       </VStack>
                     )}
-                  </Section>
+                  </Card>
                 </VStack>
               )}
             </VStack>

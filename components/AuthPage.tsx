@@ -97,7 +97,7 @@ export default function AuthPage() {
       <VStack
         as="aside"
         aria-labelledby="cabinet-title"
-        className="mx-auto w-full max-w-xl min-w-0 overflow-hidden rounded-xl bg-muted lg:mx-0 lg:max-w-none lg:flex-1"
+        className="mx-auto w-full max-w-xl min-w-0 overflow-hidden rounded-lg bg-muted lg:mx-0 lg:max-w-none lg:flex-1"
       >
         <Center className="relative aspect-3/2 overflow-hidden lg:aspect-auto lg:min-h-80 lg:flex-1">
           <Image

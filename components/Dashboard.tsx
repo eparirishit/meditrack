@@ -58,7 +58,7 @@ import {
 } from '@astryxdesign/core/Layout';
 import { VStack, HStack } from '@astryxdesign/core/Stack';
 import { Grid } from '@astryxdesign/core/Grid';
-import { Section } from '@astryxdesign/core/Section';
+import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
 import { Button } from '@astryxdesign/core/Button';
@@ -700,7 +700,7 @@ export default function Dashboard() {
                   </HStack>
 
                   {filteredMedicines.length === 0 ? (
-                    <Section variant="muted" padding={6}>
+                    <Card variant="muted" padding={6}>
                       <EmptyState
                         title={
                           medicines.length === 0
@@ -741,7 +741,7 @@ export default function Dashboard() {
                           )
                         }
                       />
-                    </Section>
+                    </Card>
                   ) : (
                     <MedicineInventoryList
                       medicines={filteredMedicines}
