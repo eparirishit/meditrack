@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { Theme } from '@astryxdesign/core/theme';
 import { LinkProvider } from '@astryxdesign/core/Link';
 import { meditrackTheme } from '@/lib/themes/meditrack-built/meditrack';
+import { THEME_STORAGE_KEY } from '@/lib/theme-mode';
 import { AuthProvider } from '@/hooks/use-auth';
 
 type ThemeColorMode = 'light' | 'dark';
@@ -20,7 +21,6 @@ interface ThemeModeContextValue {
   setMode: (mode: ThemeColorMode) => void;
 }
 
-const THEME_STORAGE_KEY = 'meditrack-theme-mode';
 const THEME_CHANGE_EVENT = 'meditrack-theme-change';
 
 const ThemeModeContext = createContext<ThemeModeContextValue | undefined>(undefined);
@@ -47,8 +47,8 @@ function getThemeSnapshot(): ThemeColorMode {
   }
 }
 
-function getServerThemeSnapshot(): ThemeColorMode {
-  return 'light';
+function getServerThemeSnapshot() {
+  return null;
 }
 
 export function useThemeMode() {
@@ -60,15 +60,19 @@ export function useThemeMode() {
 }
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  const mode = useSyncExternalStore(
+  const savedMode = useSyncExternalStore(
     subscribeToThemeMode,
     getThemeSnapshot,
     getServerThemeSnapshot
   );
+  const mode = savedMode ?? 'light';
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', mode);
-  }, [mode]);
+    if (savedMode !== null) {
+      // The Astryx provider now owns the scheme set by the startup script.
+      document.documentElement.style.removeProperty('color-scheme');
+    }
+  }, [savedMode]);
 
   const setMode = (nextMode: ThemeColorMode) => {
     try {
@@ -90,7 +94,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <ThemeModeContext.Provider value={{ mode, toggleMode, setMode }}>
-      <Theme theme={meditrackTheme} mode={mode}>
+      <Theme theme={meditrackTheme} mode={savedMode ?? 'system'}>
         <LinkProvider component={Link}>
           <AuthProvider>{children}</AuthProvider>
         </LinkProvider>

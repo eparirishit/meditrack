@@ -2,6 +2,7 @@ import './globals.css';
 import type { Metadata } from 'next';
 import { Atkinson_Hyperlegible_Next } from 'next/font/google';
 import { Providers } from './providers';
+import { THEME_STORAGE_KEY } from '@/lib/theme-mode';
 
 const meditrackSans = Atkinson_Hyperlegible_Next({
   subsets: ['latin'],
@@ -10,6 +11,16 @@ const meditrackSans = Atkinson_Hyperlegible_Next({
   fallback: ['system-ui', 'sans-serif'],
   adjustFontFallback: false,
 });
+
+const initializeTheme = `(() => {
+  let mode = 'light';
+  try {
+    if (localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)}) === 'dark') mode = 'dark';
+  } catch {}
+  const root = document.documentElement;
+  root.dataset.theme = mode;
+  root.style.colorScheme = mode;
+})();`;
 
 export const metadata: Metadata = {
   title: 'MediTrack',
@@ -36,6 +47,9 @@ export default function RootLayout({
       className={meditrackSans.variable}
       suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: initializeTheme }} />
+      </head>
       <body suppressHydrationWarning>
         <Providers>{children}</Providers>
       </body>
