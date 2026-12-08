@@ -6,9 +6,9 @@ const signingKeys = createRemoteJWKSet(
   new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com")
 );
 
-export async function hasFirebaseSession(authorization: string | null): Promise<boolean> {
+export async function getFirebaseUserId(authorization: string | null): Promise<string | null> {
   const token = authorization?.match(/^Bearer (\S+)$/i)?.[1];
-  if (!token) return false;
+  if (!token) return null;
 
   try {
     const { payload, protectedHeader } = await jwtVerify(token, signingKeys, {
@@ -28,8 +28,8 @@ export async function hasFirebaseSession(authorization: string | null): Promise<
       payload.iat <= now &&
       typeof payload.auth_time === "number" &&
       payload.auth_time <= now
-    );
+    ) ? payload.sub : null;
   } catch {
-    return false;
+    return null;
   }
 }

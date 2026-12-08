@@ -1,9 +1,14 @@
-import { bindings, defineConfig, defineWorker } from "cf/config";
+import { bindings, defineConfig, defineWorker, exports } from "cf/config";
+
+const name = "meditrack";
 
 export default defineConfig({
   worker: defineWorker({
-    name: "meditrack",
-    entrypoint: "vinext/server/fetch-handler",
+    name,
+    entrypoint: "./worker/index.ts",
+    exports: {
+      AiQuota: exports.durableObject({ storage: "sqlite" }),
+    },
     compatibilityDate: "2026-12-07",
     compatibilityFlags: [
       "nodejs_compat",
@@ -19,6 +24,7 @@ export default defineConfig({
     env: {
       ASSETS: bindings.assets(),
       OPENAI_API_KEY: bindings.secret(),
+      AI_QUOTA: bindings.durableObject({ worker: name, exportName: "AiQuota" }),
     },
     observability: {
       enabled: true,

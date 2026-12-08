@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { hasFirebaseSession } from "../firebase-session";
+import { getFirebaseUserId } from "../firebase-session";
 import { generateText } from "../provider";
+import { checkAiQuota } from "../quota-response";
 import { readJsonBody } from "../request-body";
 
 const properties = {
@@ -13,7 +14,8 @@ const properties = {
 const fields = Object.keys(properties);
 
 export async function POST(req: NextRequest) {
-  if (!(await hasFirebaseSession(req.headers.get("authorization")))) {
+  const userId = await getFirebaseUserId(req.headers.get("authorization"));
+  if (!userId) {
     return NextResponse.json({ error: "Sign in to use AI features." }, { status: 401 });
   }
 
@@ -32,6 +34,9 @@ export async function POST(req: NextRequest) {
     }
 
     const image = imageBase64.includes(",") ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`;
+    const denied = await checkAiQuota(userId);
+    if (denied) return denied;
+
     const text = await generateText({
       prompt: "Extract medicine details from this packaging photo. Include the brand or generic name and strength if visible, a concise clinical use, the package quantity, and the manufacturer. Use YYYY-MM-DD for the expiry date. If only the month and year are visible, use the last day of that month. Use an empty string for any field you cannot determine.",
       image,

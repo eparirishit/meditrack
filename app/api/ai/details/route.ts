@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { CabinetContextItem } from "@/lib/medicine-ai";
-import { hasFirebaseSession } from "../firebase-session";
+import { getFirebaseUserId } from "../firebase-session";
 import { generateText } from "../provider";
+import { checkAiQuota } from "../quota-response";
 import { readJsonBody } from "../request-body";
 
 export async function POST(req: NextRequest) {
-  if (!(await hasFirebaseSession(req.headers.get("authorization")))) {
+  const userId = await getFirebaseUserId(req.headers.get("authorization"));
+  if (!userId) {
     return NextResponse.json({ error: "Sign in to use AI features." }, { status: 401 });
   }
 
@@ -25,6 +27,8 @@ export async function POST(req: NextRequest) {
     if (query.length > 4000 || (mode !== "report" && mode !== "chat")) {
       return NextResponse.json({ error: "Invalid question length or mode." }, { status: 400 });
     }
+    const denied = await checkAiQuota(userId);
+    if (denied) return denied;
 
     const cabinetContext =
       mode === "chat" && Array.isArray(cabinet) && cabinet.length > 0

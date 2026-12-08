@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { hasFirebaseSession } from '../app/api/ai/firebase-session.ts';
+import { getFirebaseUserId } from '../app/api/ai/firebase-session.ts';
 import firebaseConfig from '../firebase-applet-config.json' with { type: 'json' };
 
 test('only accepts current ID tokens signed for this Firebase project', async (t) => {
@@ -25,13 +25,13 @@ test('only accepts current ID tokens signed for this Firebase project', async (t
     }).setProtectedHeader({ alg: 'RS256', kid: 'test-key' }).sign(signingKey);
   }
 
-  assert.equal(await hasFirebaseSession(null), false);
-  assert.equal(await hasFirebaseSession('Bearer invalid'), false);
-  assert.equal(await hasFirebaseSession(`Bearer ${await token()}`), true);
-  assert.equal(await hasFirebaseSession(`Bearer ${await token({ aud: 'other-project' })}`), false);
-  assert.equal(await hasFirebaseSession(`Bearer ${await token({ exp: now - 10 })}`), false);
-  assert.equal(await hasFirebaseSession(`Bearer ${await token({ auth_time: now + 60 })}`), false);
-  assert.equal(await hasFirebaseSession(`Bearer ${await token({ sub: '' })}`), false);
+  assert.equal(await getFirebaseUserId(null), null);
+  assert.equal(await getFirebaseUserId('Bearer invalid'), null);
+  assert.equal(await getFirebaseUserId(`Bearer ${await token()}`), 'test-user');
+  assert.equal(await getFirebaseUserId(`Bearer ${await token({ aud: 'other-project' })}`), null);
+  assert.equal(await getFirebaseUserId(`Bearer ${await token({ exp: now - 10 })}`), null);
+  assert.equal(await getFirebaseUserId(`Bearer ${await token({ auth_time: now + 60 })}`), null);
+  assert.equal(await getFirebaseUserId(`Bearer ${await token({ sub: '' })}`), null);
   const unrelated = await generateKeyPair('RS256');
-  assert.equal(await hasFirebaseSession(`Bearer ${await token({}, unrelated.privateKey)}`), false);
+  assert.equal(await getFirebaseUserId(`Bearer ${await token({}, unrelated.privateKey)}`), null);
 });

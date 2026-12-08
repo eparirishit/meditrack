@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "packageManager": "npm@11.4.2",
+  "imports": {
+    "#ai-quota": "./app/api/ai/quota-local.ts"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "NODE_OPTIONS=--max-old-space-size=1536 next build",
