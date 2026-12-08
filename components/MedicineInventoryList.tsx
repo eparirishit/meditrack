@@ -12,12 +12,12 @@ import {
   getExpiryStatus,
   getStatusDotVariant,
   getStatusLabel,
-  parseExpiryDate,
   type Medicine,
 } from '@/lib/medicine-utils';
 
 interface MedicineInventoryListProps {
   medicines: Medicine[];
+  today: Date;
   selectedId: string | null;
   onSelect: (medicine: Medicine) => void;
 }
@@ -26,6 +26,7 @@ const columns = 'grid-cols-12';
 
 export default function MedicineInventoryList({
   medicines,
+  today,
   selectedId,
   onSelect,
 }: MedicineInventoryListProps) {
@@ -56,10 +57,10 @@ export default function MedicineInventoryList({
 
       <List aria-labelledby={headingId} density="balanced" edge="flush" hasDividers>
         {medicines.map((medicine) => {
-          const hasExpiry = parseExpiryDate(medicine.expiry) !== null;
-          const status = getExpiryStatus(medicine.expiry, medicine.reminderDaysBeforeExpiry ?? 30);
-          const statusLabel = hasExpiry ? getStatusLabel(status) : 'Unknown expiry';
-          const relativeExpiry = hasExpiry ? formatRelativeExpiry(medicine.expiry) : '';
+          const status = getExpiryStatus(medicine.expiry, medicine.reminderDaysBeforeExpiry, today);
+          const hasExpiry = status !== 'unknown';
+          const statusLabel = getStatusLabel(status);
+          const relativeExpiry = hasExpiry ? formatRelativeExpiry(medicine.expiry, today) : '';
           const expiryNote = status === 'expired'
             ? relativeExpiry
             : [statusLabel, relativeExpiry].filter(Boolean).join(' · ');
@@ -100,7 +101,7 @@ export default function MedicineInventoryList({
                     )}
                     <HStack as="span" gap={1.5} align="center">
                       <StatusDot
-                        variant={hasExpiry ? getStatusDotVariant(status) : 'neutral'}
+                        variant={getStatusDotVariant(status)}
                         label={statusLabel}
                         aria-hidden="true"
                       />

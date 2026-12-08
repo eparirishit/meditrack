@@ -38,6 +38,7 @@ import { firestoreFailure } from '@/lib/firebase-errors';
 import { getMedicineDetails, type ScannedMedicineResult } from '@/lib/medicine-ai';
 import {
   getExpiryStatus,
+  LEGACY_EXPIRY_REMINDER_DAYS,
   type Medicine,
   type MedicineFormValues,
 } from '@/lib/medicine-utils';
@@ -49,7 +50,7 @@ import {
   SideNavItem,
   SideNavSection,
 } from '@astryxdesign/core/SideNav';
-import { MobileNavToggle } from '@astryxdesign/core/MobileNav';
+import { MobileNav, MobileNavToggle } from '@astryxdesign/core/MobileNav';
 import {
   Layout,
   LayoutContent,
@@ -72,17 +73,18 @@ import {
   SegmentedControlItem,
 } from '@astryxdesign/core/SegmentedControl';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
-import { Spinner } from '@astryxdesign/core/Spinner';
 import { Center } from '@astryxdesign/core/Center';
 import { Avatar } from '@astryxdesign/core/Avatar';
 import { Divider } from '@astryxdesign/core/Divider';
 
+import DashboardSkeleton from './DashboardSkeleton';
 import MedicineInventoryList from './MedicineInventoryList';
 import MedicineScanner from './MedicineScanner';
 import MedicineFormDialog from './MedicineFormDialog';
 import MedicineDetailDrawer from './MedicineDetailDrawer';
 import ScheduleView from './ScheduleView';
 import AiAssistantView from './AiAssistantView';
+import { useLocalDay } from '@/hooks/use-local-day';
 
 type NavDestination = 'cabinet' | 'schedule' | 'ai';
 type StatusFilter = 'all' | 'expired' | 'soon' | 'good';
@@ -101,10 +103,12 @@ export default function Dashboard() {
   const { user, logOut } = useAuth();
   const { mode, toggleMode } = useThemeMode();
   const isMobile = useIsMobile();
+  const today = useLocalDay();
 
   const [activeNav, setActiveNav] = useState<NavDestination>('cabinet');
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [search, setSearch] = useState('');
+  const [dismissedExpiryAlert, setDismissedExpiryAlert] = useState<string | null>(null);
 
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [loading, setLoading] = useState(true);
@@ -173,11 +177,12 @@ export default function Dashboard() {
     medicines.forEach((m) => {
       const status = getExpiryStatus(
         m.expiry,
-        m.reminderDaysBeforeExpiry ?? 30
+        m.reminderDaysBeforeExpiry,
+        today
       );
       if (status === 'expired') expired += 1;
       else if (status === 'soon') soon += 1;
-      else good += 1;
+      else if (status === 'good') good += 1;
     });
 
     return {
@@ -186,7 +191,11 @@ export default function Dashboard() {
       soon,
       good,
     };
-  }, [medicines]);
+  }, [medicines, today]);
+
+  const expiryAlert = stats.expired > 0 ? 'expired' : 'soon';
+  const expiryAlertCount = stats[expiryAlert];
+  const expiryAlertKey = `${expiryAlert}:${expiryAlertCount}`;
 
   const todayDosesCount = useMemo(() => {
     return medicines.reduce(
@@ -207,10 +216,10 @@ export default function Dashboard() {
       if (!matchesText) return false;
       if (filter === 'all') return true;
       return (
-        getExpiryStatus(m.expiry, m.reminderDaysBeforeExpiry ?? 30) === filter
+        getExpiryStatus(m.expiry, m.reminderDaysBeforeExpiry, today) === filter
       );
     });
-  }, [medicines, search, filter]);
+  }, [medicines, search, filter, today]);
 
   const openAddDialog = (prefill?: Partial<MedicineFormValues>) => {
     setEditingMed(null);
@@ -230,7 +239,7 @@ export default function Dashboard() {
       quantity: med.quantity || '',
       manufacturer: med.manufacturer || '',
       notes: med.notes || '',
-      reminderDaysBeforeExpiry: med.reminderDaysBeforeExpiry ?? 30,
+      reminderDaysBeforeExpiry: med.reminderDaysBeforeExpiry ?? LEGACY_EXPIRY_REMINDER_DAYS,
     });
     setIsFormOpen(true);
   };
@@ -353,11 +362,7 @@ export default function Dashboard() {
       : 'AI Assistant';
 
   if (loading) {
-    return (
-      <Center minHeight="100dvh">
-        <Spinner size="lg" label="Loading cabinet" />
-      </Center>
-    );
+    return <DashboardSkeleton label="Loading medicine cabinet" />;
   }
 
   if (loadError) {
@@ -384,120 +389,107 @@ export default function Dashboard() {
     );
   }
 
-  const sideNavElement = (
-    <SideNav
-      header={
-        <SideNavHeading
-          heading="MediTrack"
-          subheading="Personal Cabinet"
-          icon={<Image src="/icon.svg" alt="" width={28} height={28} className="size-7" />}
-        />
-      }
-      topContent={
-        <VStack gap={2}>
-          <Button
-            variant="primary"
-            width="100%"
-            label="Scan Photo"
-            icon={<Camera className="w-4 h-4" />}
-            onClick={() => {
-              setMobileNavOpen(false);
-              setIsScannerOpen(true);
-            }}
+  const navHeading = (
+    <SideNavHeading
+      heading="MediTrack"
+      subheading="Personal Cabinet"
+      icon={<Image src="/icon.svg" alt="" width={28} height={28} className="size-7" />}
+    />
+  );
+  const navFooter = (
+    <VStack gap={2} className="shrink-0">
+      <Divider />
+      <HStack justify="between" align="center" gap={2}>
+        <HStack gap={2} align="center" className="min-w-0">
+          <Avatar
+            size="sm"
+            src={user?.photoURL || undefined}
+            name={user?.displayName || user?.email || 'Account'}
           />
-          <Button
-            variant="secondary"
-            width="100%"
-            label="Add Manually"
-            icon={<Plus className="w-4 h-4" />}
-            onClick={() => {
-              setMobileNavOpen(false);
-              openAddDialog();
-            }}
-          />
-        </VStack>
-      }
-      footer={
-        <VStack gap={2}>
-          <Divider />
-          <HStack justify="between" align="center" gap={2}>
-            <HStack gap={2} align="center" className="min-w-0">
-              <Avatar
-                size="sm"
-                src={user?.photoURL || undefined}
-                name={user?.displayName || user?.email || 'Account'}
-              />
-              <VStack className="min-w-0">
-                <Text type="label" maxLines={1}>
-                  {user?.displayName || 'Cabinet Owner'}
-                </Text>
-                <Text type="supporting" color="secondary" maxLines={1}>
-                  {user?.email || ''}
-                </Text>
-              </VStack>
-            </HStack>
-            <IconButton
-              label="Sign out"
-              variant="ghost"
-              size="sm"
-              icon={<LogOut className="w-4 h-4" />}
-              onClick={() => void logOut()}
-            />
-          </HStack>
-        </VStack>
-      }
-    >
-      <SideNavSection title="Workspace">
-        <SideNavItem
-          label="Cabinet"
-          icon={<Package className="w-4 h-4" />}
-          isSelected={activeNav === 'cabinet'}
-          endContent={
-            medicines.length > 0 ? (
-              <Badge label={medicines.length} variant="neutral" />
-            ) : undefined
-          }
-          onClick={() => {
-            setActiveNav('cabinet');
-            setMobileNavOpen(false);
-          }}
+          <VStack className="min-w-0">
+            <Text type="label" maxLines={1}>
+              {user?.displayName || 'Cabinet Owner'}
+            </Text>
+            <Text type="supporting" color="secondary" maxLines={1}>
+              {user?.email || ''}
+            </Text>
+          </VStack>
+        </HStack>
+        <IconButton
+          label="Sign out"
+          variant="ghost"
+          size="sm"
+          icon={<LogOut className="w-4 h-4" />}
+          onClick={() => void logOut()}
         />
-        <SideNavItem
-          label="Schedule & Alerts"
-          icon={<Clock className="w-4 h-4" />}
-          isSelected={activeNav === 'schedule'}
-          endContent={
-            todayDosesCount > 0 ? (
-              <Badge label={todayDosesCount} variant="neutral" />
-            ) : undefined
-          }
-          onClick={() => {
-            setActiveNav('schedule');
-            setMobileNavOpen(false);
-          }}
-        />
-        <SideNavItem
-          label="AI Assistant"
-          icon={<Sparkles className="w-4 h-4" />}
-          isSelected={activeNav === 'ai'}
-          onClick={() => {
-            setActiveNav('ai');
-            setMobileNavOpen(false);
-          }}
-        />
-      </SideNavSection>
-    </SideNav>
+      </HStack>
+    </VStack>
+  );
+  const navLinks = (
+    <SideNavSection title="Workspace">
+      <SideNavItem
+        label="Cabinet"
+        icon={<Package className="w-4 h-4" />}
+        isSelected={activeNav === 'cabinet'}
+        endContent={
+          medicines.length > 0 ? (
+            <Badge label={medicines.length} variant="neutral" />
+          ) : undefined
+        }
+        onClick={() => {
+          setActiveNav('cabinet');
+          setMobileNavOpen(false);
+        }}
+      />
+      <SideNavItem
+        label="Schedule & Alerts"
+        icon={<Clock className="w-4 h-4" />}
+        isSelected={activeNav === 'schedule'}
+        endContent={
+          todayDosesCount > 0 ? (
+            <Badge label={todayDosesCount} variant="neutral" />
+          ) : undefined
+        }
+        onClick={() => {
+          setActiveNav('schedule');
+          setMobileNavOpen(false);
+        }}
+      />
+      <SideNavItem
+        label="AI Assistant"
+        icon={<Sparkles className="w-4 h-4" />}
+        isSelected={activeNav === 'ai'}
+        onClick={() => {
+          setActiveNav('ai');
+          setMobileNavOpen(false);
+        }}
+      />
+    </SideNavSection>
   );
 
   return (
     <>
       <AppShell
-        sideNav={sideNavElement}
+        sideNav={
+          <SideNav header={navHeading} footer={navFooter}>
+            {navLinks}
+          </SideNav>
+        }
         mobileNav={{
           breakpoint: 'md',
           hasToggle: false,
           isOpen: mobileNavOpen,
           onOpenChange: setMobileNavOpen,
+          content: (
+            <MobileNav side="start" header={navHeading}>
+              <VStack gap={3} height="100%">
+                <VStack isScrollable className="min-h-0 flex-1">
+                  {navLinks}
+                </VStack>
+                {navFooter}
+              </VStack>
+            </MobileNav>
+          ),
         }}
       >
         <Layout
@@ -539,6 +531,7 @@ export default function Dashboard() {
                 </HStack>
                 {isMobile && (
                   <DropdownMenu
+                    presentation="bottom-sheet"
                     button={{
                       label: 'Add medicine',
                       variant: 'primary',
@@ -550,17 +543,26 @@ export default function Dashboard() {
                         ? 'fixed bottom-4 end-4 z-20 size-14 rounded-full md:hidden'
                         : 'size-11 rounded-full md:hidden',
                     }}
-                    placement={activeNav === 'cabinet' ? 'above' : 'below'}
-                    alignment="end"
                     items={[
                       {
                         label: 'Scan packaging',
-                        icon: <Camera aria-hidden="true" className="size-4" />,
+                        description: 'Take or upload a photo',
+                        icon: (
+                          <Center className="size-10 rounded-md bg-accent-muted text-accent">
+                            <Camera aria-hidden="true" className="size-5" />
+                          </Center>
+                        ),
                         onClick: () => setIsScannerOpen(true),
                       },
+                      { type: 'divider' },
                       {
                         label: 'Add manually',
-                        icon: <Plus aria-hidden="true" className="size-4" />,
+                        description: 'Enter the name and expiry date',
+                        icon: (
+                          <Center className="size-10 rounded-md bg-muted text-secondary">
+                            <Plus aria-hidden="true" className="size-5" />
+                          </Center>
+                        ),
                         onClick: () => openAddDialog(),
                       },
                     ]}
@@ -576,38 +578,27 @@ export default function Dashboard() {
             >
               {activeNav === 'cabinet' && (
                 <VStack gap={5} className="max-md:pb-20">
-                  {stats.expired > 0 && (
+                  {expiryAlertCount > 0 && dismissedExpiryAlert !== expiryAlertKey && (
                     <Banner
-                      status="error"
-                      title={`${stats.expired} ${
-                        stats.expired === 1 ? 'medicine has' : 'medicines have'
-                      } expired`}
-                      description="Review expired items and dispose of them safely."
-                      endContent={
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          label="Show Expired"
-                          onClick={() => setFilter('expired')}
-                        />
-                      }
-                    />
-                  )}
-
-                  {stats.expired === 0 && stats.soon > 0 && (
-                    <Banner
-                      status="warning"
-                      title={`${stats.soon} ${
-                        stats.soon === 1 ? 'medicine is' : 'medicines are'
-                      } expiring soon`}
-                      description="Check upcoming expiry dates before restocking."
-                      endContent={
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          label="Show Soon"
-                          onClick={() => setFilter('soon')}
-                        />
+                      status={expiryAlert === 'expired' ? 'error' : 'warning'}
+                      title={expiryAlert === 'expired'
+                        ? `${expiryAlertCount} ${expiryAlertCount === 1 ? 'medicine has' : 'medicines have'} expired`
+                        : `${expiryAlertCount} ${expiryAlertCount === 1 ? 'medicine is' : 'medicines are'} expiring soon`}
+                      isDismissable
+                      dismissLabel="Dismiss expiry notification"
+                      onDismiss={() => setDismissedExpiryAlert(expiryAlertKey)}
+                      description={
+                        <VStack gap={2} align="start">
+                          {expiryAlert === 'expired'
+                            ? 'Review expired items and dispose of them safely.'
+                            : 'Check upcoming expiry dates before restocking.'}
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            label={expiryAlert === 'expired' ? 'Show Expired' : 'Show Soon'}
+                            onClick={() => setFilter(expiryAlert)}
+                          />
+                        </VStack>
                       }
                     />
                   )}
@@ -757,6 +748,7 @@ export default function Dashboard() {
                   ) : (
                     <MedicineInventoryList
                       medicines={filteredMedicines}
+                      today={today}
                       selectedId={isDrawerOpen ? selectedMedId : null}
                       onSelect={handleOpenDetail}
                     />
@@ -764,9 +756,11 @@ export default function Dashboard() {
                 </VStack>
               )}
 
-              {activeNav === 'schedule' && (
+              {activeNav === 'schedule' && user && (
                 <ScheduleView
                   medicines={medicines}
+                  today={today}
+                  userId={user.uid}
                   onSelectMedicine={handleOpenDetail}
                 />
               )}
@@ -779,6 +773,7 @@ export default function Dashboard() {
 
       <MedicineDetailDrawer
         medicine={selectedMed}
+        today={today}
         isOpen={isDrawerOpen && Boolean(selectedMed)}
         isAiLoading={isAiLoading}
         isSaving={isSavingDetail}

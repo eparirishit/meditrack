@@ -1,21 +1,24 @@
 'use client';
 
-import React, { useMemo, useSyncExternalStore } from 'react';
+import React, { useId, useMemo, useState, useSyncExternalStore } from 'react';
 import { Calendar, Check, ChevronRight, Clock, Pill } from 'lucide-react';
 import { format } from 'date-fns';
 import { VStack, HStack } from '@astryxdesign/core/Stack';
-import { Section } from '@astryxdesign/core/Section';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
 import { List, ListItem } from '@astryxdesign/core/List';
 import { Button } from '@astryxdesign/core/Button';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { Card } from '@astryxdesign/core/Card';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { Banner } from '@astryxdesign/core/Banner';
+import { readTakenDoses, toggleTakenDose } from '@/lib/dose-completion';
 import {
   formatExpiryDate,
   formatRelativeExpiry,
   getDaysRemaining,
   getExpiryStatus,
+  getLocalDay,
   getStatusDotVariant,
   getStatusLabel,
   type Medicine,
@@ -23,6 +26,8 @@ import {
 
 interface ScheduleViewProps {
   medicines: Medicine[];
+  today: Date;
+  userId: string;
   onSelectMedicine: (medicine: Medicine) => void;
 }
 
@@ -40,40 +45,14 @@ function subscribeToTakenStorage(callback: () => void) {
 
 export default function ScheduleView({
   medicines,
+  today,
+  userId,
   onSelectMedicine,
 }: ScheduleViewProps) {
-  const todayKey = format(new Date(), 'yyyy-MM-dd');
-  const storageKey = `meditrack-taken-${todayKey}`;
-
-  const takenRaw = useSyncExternalStore(
-    subscribeToTakenStorage,
-    () => {
-      try {
-        return window.localStorage.getItem(storageKey) ?? '{}';
-      } catch {
-        return '{}';
-      }
-    },
-    () => '{}'
-  );
-
-  const takenMap = useMemo(() => {
-    try {
-      return JSON.parse(takenRaw) as Record<string, boolean>;
-    } catch {
-      return {};
-    }
-  }, [takenRaw]);
-
-  const toggleDoseTaken = (doseKey: string) => {
-    const next = { ...takenMap, [doseKey]: !takenMap[doseKey] };
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify(next));
-      window.dispatchEvent(new Event(TAKEN_CHANGE_EVENT));
-    } catch {
-      // ignore storage errors
-    }
-  };
+  const scheduleHeadingId = useId();
+  const expiryHeadingId = useId();
+  const todayKey = getLocalDay(today);
+  const [doseSaveError, setDoseSaveError] = useState(false);
 
   const dailyDoses = useMemo(() => {
     const items: Array<{
@@ -95,190 +74,181 @@ export default function ScheduleView({
     return items.sort((a, b) => a.time.localeCompare(b.time));
   }, [medicines]);
 
+  const doseKeys = useMemo(() => dailyDoses.map(({ doseKey }) => doseKey), [dailyDoses]);
+  const takenRaw = useSyncExternalStore(
+    subscribeToTakenStorage,
+    () => {
+      try {
+        return JSON.stringify(readTakenDoses(window.localStorage, userId, todayKey, doseKeys));
+      } catch {
+        return '[]';
+      }
+    },
+    () => '[]'
+  );
+  const takenDoses = useMemo(() => new Set<string>(JSON.parse(takenRaw)), [takenRaw]);
+
+  const toggleDoseTaken = (doseKey: string) => {
+    try {
+      const currentDay = getLocalDay();
+      if (currentDay === todayKey) {
+        toggleTakenDose(window.localStorage, userId, currentDay, doseKey);
+        setDoseSaveError(false);
+      }
+      window.dispatchEvent(new Event(TAKEN_CHANGE_EVENT));
+    } catch {
+      setDoseSaveError(true);
+    }
+  };
+
   const expiryQueue = useMemo(() => {
     return medicines
-      .filter((med) => {
-        const status = getExpiryStatus(
-          med.expiry,
-          med.reminderDaysBeforeExpiry ?? 30
-        );
-        return status === 'expired' || status === 'soon';
-      })
+      .map((med) => ({ med, status: getExpiryStatus(med.expiry, med.reminderDaysBeforeExpiry, today) }))
+      .filter(({ status }) => status !== 'good')
       .sort((a, b) => {
-        const da = getDaysRemaining(a.expiry) ?? 9999;
-        const db = getDaysRemaining(b.expiry) ?? 9999;
-        return da - db;
+        const da = getDaysRemaining(a.med.expiry, today) ?? Infinity;
+        const db = getDaysRemaining(b.med.expiry, today) ?? Infinity;
+        return da === db ? 0 : da - db;
       });
-  }, [medicines]);
+  }, [medicines, today]);
 
   return (
     <VStack gap={6}>
-      <Section variant="section" padding={0}>
-        <VStack gap={3}>
-          <HStack justify="between" align="center" wrap="wrap" gap={2}>
-            <VStack gap={0.5}>
-              <Heading level={3}>Today&apos;s Dosage Schedule</Heading>
-              <Text type="supporting" color="secondary" hasTabularNumbers>
-                {format(new Date(), 'EEEE, MMM d, yyyy')}
-              </Text>
-            </VStack>
-            {dailyDoses.length > 0 && (
-              <Text type="supporting" color="secondary" hasTabularNumbers>
-                {dailyDoses.filter((d) => takenMap[d.doseKey]).length} of{' '}
-                {dailyDoses.length} completed
-              </Text>
-            )}
-          </HStack>
+      <VStack as="section" aria-labelledby={scheduleHeadingId} gap={3}>
+        <HStack justify="between" align="center" wrap="wrap" gap={2} className="max-sm:flex-col max-sm:items-start">
+          <VStack gap={0.5}>
+            <Heading id={scheduleHeadingId} level={3}>Today&apos;s Dosage Schedule</Heading>
+            <Text type="supporting" color="secondary" hasTabularNumbers>
+              {format(today, 'EEEE, MMM d, yyyy')}
+            </Text>
+          </VStack>
+          {dailyDoses.length > 0 && (
+            <Text type="supporting" color="secondary" hasTabularNumbers>
+              {takenDoses.size} of{' '}
+              {dailyDoses.length} completed
+            </Text>
+          )}
+        </HStack>
 
-          {dailyDoses.length === 0 ? (
-            <Section variant="muted" padding={5}>
-              <EmptyState
-                isCompact
-                title="No daily dosage times set"
-                description="Select any medicine in your cabinet and open its Schedule tab to set daily reminder times."
-                icon={<Clock className="w-6 h-6 text-secondary" />}
-              />
-            </Section>
-          ) : (
-            <List density="balanced" hasDividers>
-              {dailyDoses.map((item) => {
-                const isTaken = Boolean(takenMap[item.doseKey]);
-                return (
-                  <ListItem
-                    key={item.doseKey}
-                    itemKey={item.doseKey}
-                    label={
-                      <HStack gap={2} align="center" wrap="wrap">
-                        <Text
-                          weight="semibold"
-                          hasTabularNumbers
-                          hasStrikethrough={isTaken}
-                        >
-                          {item.time}
+        {doseSaveError && <Banner status="error" title="Could not save dose completion in this browser." />}
+        {dailyDoses.length === 0 ? (
+          <Card variant="muted" padding={5}>
+            <EmptyState
+              isCompact
+              title="No daily dosage times set"
+              description="Select any medicine in your cabinet and open its Schedule tab to set daily reminder times."
+              icon={<Clock className="w-6 h-6 text-secondary" />}
+            />
+          </Card>
+        ) : (
+          <List aria-labelledby={scheduleHeadingId} edge="flush" hasDividers>
+            {dailyDoses.map((item) => {
+              const isTaken = takenDoses.has(item.doseKey);
+              return (
+                <ListItem
+                  key={item.doseKey}
+                  itemKey={item.doseKey}
+                  align="first-line"
+                  startContent={
+                    <Pill
+                      aria-hidden="true"
+                      className={`size-4 ${isTaken ? 'text-secondary' : 'text-accent'}`}
+                    />
+                  }
+                  label={
+                    <HStack as="span" gap={2} align="center" justify="between" className="max-sm:flex-col max-sm:items-start">
+                      <VStack as="span" gap={0.5} className="min-w-0">
+                        <HStack as="span" gap={2} wrap="wrap" className="items-baseline">
+                          <Text weight="semibold" hasTabularNumbers hasStrikethrough={isTaken}>
+                            {item.time}
+                          </Text>
+                          <Text weight="medium" hasStrikethrough={isTaken} className="min-w-0 wrap-anywhere">
+                            {item.medicine.name}
+                          </Text>
+                        </HStack>
+                        <Text type="supporting" color="secondary" className="wrap-anywhere">
+                          {item.medicine.purpose || 'Scheduled daily dose'}
                         </Text>
-                        <Text color="secondary">·</Text>
-                        <Text
-                          weight="medium"
-                          hasStrikethrough={isTaken}
-                          color={isTaken ? 'secondary' : 'primary'}
-                        >
-                          {item.medicine.name}
-                        </Text>
-                      </HStack>
-                    }
-                    description={
-                      item.medicine.purpose || 'Scheduled daily dose'
-                    }
-                    startContent={
-                      <Pill
-                        className={`w-4 h-4 ${
-                          isTaken ? 'text-secondary' : 'text-accent'
-                        }`}
-                      />
-                    }
-                    endContent={
-                      <HStack gap={1.5} align="center">
+                      </VStack>
+                      <HStack as="span" gap={1.5} align="center" wrap="wrap" className="sm:shrink-0">
                         <Button
                           size="sm"
                           variant={isTaken ? 'secondary' : 'primary'}
                           label={isTaken ? 'Taken' : 'Mark Taken'}
-                          icon={
-                            isTaken ? (
-                              <Check className="w-3.5 h-3.5" />
-                            ) : undefined
-                          }
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleDoseTaken(item.doseKey);
-                          }}
+                          aria-pressed={isTaken}
+                          className="max-sm:min-h-11"
+                          icon={isTaken ? <Check aria-hidden="true" className="size-3.5" /> : undefined}
+                          onClick={() => toggleDoseTaken(item.doseKey)}
                         />
                         <Button
                           size="sm"
                           variant="ghost"
                           label="Open"
+                          className="max-sm:min-h-11"
                           onClick={() => onSelectMedicine(item.medicine)}
                         />
                       </HStack>
-                    }
-                  />
-                );
-              })}
-            </List>
-          )}
+                    </HStack>
+                  }
+                />
+              );
+            })}
+          </List>
+        )}
+      </VStack>
+
+      <VStack as="section" aria-labelledby={expiryHeadingId} gap={3}>
+        <VStack gap={0.5}>
+          <Heading id={expiryHeadingId} level={3}>Upcoming Expiry Attention</Heading>
+          <Text type="supporting" color="secondary">
+            Expired, expiring soon, or missing a valid expiry date.
+          </Text>
         </VStack>
-      </Section>
 
-      <Section variant="section" padding={0}>
-        <VStack gap={3}>
-          <VStack gap={0.5}>
-            <Heading level={3}>Upcoming Expiry Attention</Heading>
-            <Text type="supporting" color="secondary">
-              Medicines expired or inside their alert window.
-            </Text>
-          </VStack>
-
-          {expiryQueue.length === 0 ? (
-            <Section variant="muted" padding={5}>
-              <EmptyState
-                isCompact
-                title="No urgent expirations"
-                description="All tracked medicines are well within their safe shelf-life window."
-                icon={<Calendar className="w-6 h-6 text-secondary" />}
-              />
-            </Section>
-          ) : (
-            <List density="balanced" hasDividers>
-              {expiryQueue.map((med) => {
-                const status = getExpiryStatus(
-                  med.expiry,
-                  med.reminderDaysBeforeExpiry ?? 30
-                );
-                return (
-                  <ListItem
-                    key={med.id}
-                    itemKey={med.id}
-                    label={med.name}
-                    description={
-                      <HStack gap={1.5} align="center" wrap="wrap">
-                        <StatusDot
-                          variant={getStatusDotVariant(status)}
-                          label={getStatusLabel(status)}
-                        />
-                        <Text type="supporting" color="secondary">
-                          {getStatusLabel(status)}
-                        </Text>
-                        <Text type="supporting" color="secondary">
-                          ·
-                        </Text>
-                        <Text
-                          type="supporting"
-                          color="secondary"
-                          hasTabularNumbers
-                        >
-                          {formatRelativeExpiry(med.expiry)}
-                        </Text>
-                      </HStack>
-                    }
-                    endContent={
-                      <HStack gap={2} align="center">
-                        <Text
-                          type="supporting"
-                          color="secondary"
-                          hasTabularNumbers
-                        >
+        {expiryQueue.length === 0 ? (
+          <Card variant="muted" padding={5}>
+            <EmptyState
+              isCompact
+              title="No urgent expirations"
+              description="No medicines need expiry attention today."
+              icon={<Calendar className="w-6 h-6 text-secondary" />}
+            />
+          </Card>
+        ) : (
+          <List aria-labelledby={expiryHeadingId} edge="flush" hasDividers>
+            {expiryQueue.map(({ med, status }) => {
+              const statusLabel = getStatusLabel(status);
+              return (
+                <ListItem
+                  key={med.id}
+                  itemKey={med.id}
+                  label={<Text weight="medium" className="wrap-anywhere">{med.name}</Text>}
+                  description={
+                    <HStack as="span" gap={1.5} align="center" wrap="wrap">
+                      <StatusDot
+                        variant={getStatusDotVariant(status)}
+                        label={statusLabel}
+                        aria-hidden="true"
+                      />
+                      <Text type="supporting" color="secondary">
+                        {status === 'expired' ? formatRelativeExpiry(med.expiry, today) : statusLabel}
+                      </Text>
+                      {status !== 'unknown' && (
+                        <Text type="supporting" color="secondary" hasTabularNumbers>
                           {formatExpiryDate(med.expiry)}
+                          {status === 'soon' && ` · ${formatRelativeExpiry(med.expiry, today)}`}
                         </Text>
-                        <ChevronRight className="w-4 h-4 text-secondary" />
-                      </HStack>
-                    }
-                    onClick={() => onSelectMedicine(med)}
-                  />
-                );
-              })}
-            </List>
-          )}
-        </VStack>
-      </Section>
+                      )}
+                    </HStack>
+                  }
+                  endContent={<ChevronRight aria-hidden="true" className="size-4 text-secondary" />}
+                  onClick={() => onSelectMedicine(med)}
+                />
+              );
+            })}
+          </List>
+        )}
+      </VStack>
     </VStack>
   );
 }

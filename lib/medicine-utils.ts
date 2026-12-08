@@ -32,33 +32,35 @@ export interface MedicineFormValues {
   reminderDaysBeforeExpiry: number;
 }
 
-export type ExpiryStatus = 'expired' | 'soon' | 'good';
+export type ExpiryStatus = 'expired' | 'soon' | 'good' | 'unknown';
+export const LEGACY_EXPIRY_REMINDER_DAYS = 30;
+
+export function getLocalDay(date = new Date()): string {
+  return format(date, 'yyyy-MM-dd');
+}
 
 export function parseExpiryDate(expiry: string): Date | null {
-  if (!expiry) return null;
+  if (!/^\d{4}-\d{2}-\d{2}(?:$|T)/.test(expiry)) return null;
   const parsed = parseISO(expiry);
   return isValid(parsed) ? startOfDay(parsed) : null;
 }
 
 export function getExpiryStatus(
   expiry: string,
-  warningWindowDays = 30
+  warningWindowDays = LEGACY_EXPIRY_REMINDER_DAYS,
+  today = new Date()
 ): ExpiryStatus {
-  const expiryDate = parseExpiryDate(expiry);
-  if (!expiryDate) return 'good';
-
-  const today = startOfDay(new Date());
-  const daysLeft = differenceInCalendarDays(expiryDate, today);
-
+  const daysLeft = getDaysRemaining(expiry, today);
+  if (daysLeft === null) return 'unknown';
   if (daysLeft < 0) return 'expired';
   if (daysLeft <= warningWindowDays) return 'soon';
   return 'good';
 }
 
-export function getDaysRemaining(expiry: string): number | null {
+export function getDaysRemaining(expiry: string, today = new Date()): number | null {
   const expiryDate = parseExpiryDate(expiry);
   if (!expiryDate) return null;
-  return differenceInCalendarDays(expiryDate, startOfDay(new Date()));
+  return differenceInCalendarDays(expiryDate, today);
 }
 
 export function formatExpiryDate(expiry: string): string {
@@ -67,8 +69,8 @@ export function formatExpiryDate(expiry: string): string {
   return format(parsed, 'MMM d, yyyy');
 }
 
-export function formatRelativeExpiry(expiry: string): string {
-  const days = getDaysRemaining(expiry);
+export function formatRelativeExpiry(expiry: string, today = new Date()): string {
+  const days = getDaysRemaining(expiry, today);
   if (days === null) return 'Unknown expiry';
   if (days < 0) {
     const abs = Math.abs(days);
@@ -81,14 +83,16 @@ export function formatRelativeExpiry(expiry: string): string {
 
 export function getStatusDotVariant(
   status: ExpiryStatus
-): 'error' | 'warning' | 'success' {
+): 'error' | 'warning' | 'success' | 'neutral' {
   if (status === 'expired') return 'error';
   if (status === 'soon') return 'warning';
+  if (status === 'unknown') return 'neutral';
   return 'success';
 }
 
 export function getStatusLabel(status: ExpiryStatus): string {
   if (status === 'expired') return 'Expired';
   if (status === 'soon') return 'Expiring soon';
+  if (status === 'unknown') return 'Unknown expiry';
   return 'Good';
 }

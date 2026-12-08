@@ -32,6 +32,7 @@ import {
 } from '@astryxdesign/core/SegmentedControl';
 import { Section } from '@astryxdesign/core/Section';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { Banner } from '@astryxdesign/core/Banner';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import {
@@ -40,11 +41,13 @@ import {
   getExpiryStatus,
   getStatusDotVariant,
   getStatusLabel,
+  LEGACY_EXPIRY_REMINDER_DAYS,
   type Medicine,
 } from '@/lib/medicine-utils';
 
 interface MedicineDetailDrawerProps {
   medicine: Medicine | null;
+  today: Date;
   isOpen: boolean;
   isAiLoading: boolean;
   isSaving: boolean;
@@ -63,6 +66,7 @@ const REMINDER_DAYS = ['3', '7', '14', '30'] as const;
 
 export default function MedicineDetailDrawer({
   medicine,
+  today,
   isOpen,
   isAiLoading,
   isSaving,
@@ -88,10 +92,22 @@ export default function MedicineDetailDrawer({
 
   const status = getExpiryStatus(
     currentMed.expiry,
-    currentMed.reminderDaysBeforeExpiry ?? 30
+    currentMed.reminderDaysBeforeExpiry,
+    today
   );
   const schedule = [...(currentMed.dosageSchedule ?? [])].sort();
-  const reminderDays = currentMed.reminderDaysBeforeExpiry ?? 30;
+  const reminderDays = currentMed.reminderDaysBeforeExpiry ?? LEGACY_EXPIRY_REMINDER_DAYS;
+  const reportSkeleton = (
+    <>
+      <Text role="status" className="sr-only">Generating safety report</Text>
+      <VStack gap={2} aria-busy="true">
+        <Skeleton width="55%" height="var(--spacing-5)" />
+        <Skeleton height="var(--spacing-3)" index={1} />
+        <Skeleton width="85%" height="var(--spacing-3)" index={2} />
+        <Skeleton width="65%" height="var(--spacing-3)" index={3} />
+      </VStack>
+    </>
+  );
 
   const handleAddTime = async (timeToAdd: string) => {
     const normalized = timeToAdd.trim();
@@ -152,15 +168,18 @@ export default function MedicineDetailDrawer({
                 label={getStatusLabel(status)}
               />
               <Text weight="semibold">{getStatusLabel(status)}</Text>
-              <Text color="secondary">·</Text>
-              <Text color="secondary" hasTabularNumbers>
-                {formatRelativeExpiry(currentMed.expiry)}
-              </Text>
+              {status !== 'unknown' && (
+                <Text color="secondary" hasTabularNumbers>
+                  · {formatRelativeExpiry(currentMed.expiry, today)}
+                </Text>
+              )}
             </HStack>
 
-            <Text type="supporting" color="secondary" hasTabularNumbers>
-              Exp {formatExpiryDate(currentMed.expiry)}
-            </Text>
+            {status !== 'unknown' && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                Exp {formatExpiryDate(currentMed.expiry)}
+              </Text>
+            )}
           </HStack>
 
           <TabList
@@ -371,23 +390,24 @@ export default function MedicineDetailDrawer({
 
               {!currentMed.aiDetails ? (
                 <Section variant="muted" padding={5}>
-                  <EmptyState
-                    isCompact
-                    title="AI Safety Report"
-                    description={`Generate a clinical reference for ${currentMed.name} covering uses, dosage guidance, side effects, and storage.`}
-                    icon={<Sparkles className="w-6 h-6 text-accent" />}
-                    actions={
-                      <Button
-                        variant="primary"
-                        label={
-                          isAiLoading ? 'Generating Report...' : 'Generate Safety Report'
-                        }
-                        icon={<Sparkles className="w-4 h-4" />}
-                        isLoading={isAiLoading}
-                        onClick={() => void onGenerateAiReport(currentMed)}
-                      />
-                    }
-                  />
+                  <VStack gap={3}>
+                    <EmptyState
+                      isCompact
+                      title="AI Safety Report"
+                      description={`Generate a clinical reference for ${currentMed.name} covering uses, dosage guidance, side effects, and storage.`}
+                      icon={<Sparkles className="w-6 h-6 text-accent" />}
+                      actions={
+                        <Button
+                          variant="primary"
+                          label="Generate Safety Report"
+                          icon={<Sparkles className="w-4 h-4" />}
+                          isDisabled={isAiLoading}
+                          onClick={() => void onGenerateAiReport(currentMed)}
+                        />
+                      }
+                    />
+                    {isAiLoading && reportSkeleton}
+                  </VStack>
                 </Section>
               ) : (
                 <VStack gap={3}>
@@ -401,15 +421,17 @@ export default function MedicineDetailDrawer({
                       size="sm"
                       label="Refresh"
                       icon={<RefreshCw className="w-3.5 h-3.5" />}
-                      isLoading={isAiLoading}
+                      isDisabled={isAiLoading}
                       onClick={() => void onGenerateAiReport(currentMed)}
                     />
                   </HStack>
 
                   <Section variant="muted" padding={4}>
-                    <div className="prose prose-sm max-w-none text-primary prose-headings:text-primary prose-strong:text-primary prose-li:text-secondary prose-p:text-secondary">
-                      <ReactMarkdown disallowedElements={['img']}>{currentMed.aiDetails}</ReactMarkdown>
-                    </div>
+                    {isAiLoading ? reportSkeleton : (
+                      <VStack className="prose prose-sm max-w-none text-primary prose-headings:text-primary prose-strong:text-primary prose-li:text-secondary prose-p:text-secondary">
+                        <ReactMarkdown disallowedElements={['img']}>{currentMed.aiDetails}</ReactMarkdown>
+                      </VStack>
+                    )}
                   </Section>
                 </VStack>
               )}
