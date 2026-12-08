@@ -9,12 +9,14 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { scanMedicine, type ScannedMedicineResult } from '@/lib/medicine-ai';
+import { prepareScanPhoto } from '@/lib/scan-photo';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { VStack, HStack } from '@astryxdesign/core/Stack';
 import { Button } from '@astryxdesign/core/Button';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Text } from '@astryxdesign/core/Text';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { Skeleton } from '@astryxdesign/core/Skeleton';
 
 interface MedicineScannerProps {
   userId: string;
@@ -28,6 +30,7 @@ export default function MedicineScanner({
   onClose,
 }: MedicineScannerProps) {
   const [scanning, setScanning] = useState(false);
+  const [preparingPhoto, setPreparingPhoto] = useState(false);
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [cameraState, setCameraState] = useState<
     'starting' | 'ready' | 'unavailable'
@@ -129,32 +132,29 @@ export default function MedicineScanner({
     stopTracks();
   };
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
-    if (file.size > 8 * 1024 * 1024) {
-      setErrorMessage('Choose a photo up to 8 MB.');
-      return;
-    }
-
     const version = ++requestVersion.current;
-    const reader = new FileReader();
-    reader.onload = (event) => {
+    setPreparingPhoto(true);
+    setErrorMessage(null);
+    try {
+      const image = await prepareScanPhoto(file);
       if (version !== requestVersion.current) return;
-      const result = event.target?.result;
-      if (typeof result === 'string') {
-        setCapturedImage(result);
-        setErrorMessage(null);
-        stopTracks();
-      }
-    };
-    reader.onerror = () => {
+      setPreparingPhoto(false);
+      setCapturedImage(image);
+      stopTracks();
+    } catch (error) {
       if (version !== requestVersion.current) return;
+      setPreparingPhoto(false);
       if (!streamRef.current && cameraState === 'starting') setCameraState('unavailable');
-      setErrorMessage('Could not open this photo. Please choose another file.');
-    };
-    reader.readAsDataURL(file);
+      setErrorMessage(
+        error instanceof Error && !(error instanceof DOMException)
+          ? error.message
+          : 'Could not open this photo. Please choose another file.'
+      );
+    }
   };
 
   const handleRetake = async () => {
@@ -165,7 +165,7 @@ export default function MedicineScanner({
   };
 
   const handleExtract = async () => {
-    if (!capturedImage || scanning) return;
+    if (!capturedImage || scanning || preparingPhoto) return;
     const version = ++requestVersion.current;
     setScanning(true);
     setErrorMessage(null);
@@ -220,7 +220,7 @@ export default function MedicineScanner({
                 variant="secondary"
                 label="Retake Photo"
                 icon={<RefreshCw className="w-4 h-4" />}
-                isDisabled={scanning}
+                isDisabled={scanning || preparingPhoto}
                 onClick={handleRetake}
               />
               <HStack gap={2}>
@@ -228,7 +228,7 @@ export default function MedicineScanner({
                   variant="secondary"
                   label="Choose Different File"
                   icon={<Upload className="w-4 h-4" />}
-                  isDisabled={scanning}
+                  isDisabled={scanning || preparingPhoto}
                   onClick={() => fileInputRef.current?.click()}
                 />
                 <Button
@@ -236,6 +236,7 @@ export default function MedicineScanner({
                   label={scanning ? 'Extracting...' : 'Extract Details'}
                   icon={<Sparkles className="w-4 h-4" />}
                   isLoading={scanning}
+                  isDisabled={preparingPhoto}
                   onClick={handleExtract}
                 />
               </HStack>
@@ -254,12 +255,14 @@ export default function MedicineScanner({
                     variant="secondary"
                     label="Retry Camera"
                     icon={<RefreshCw className="w-4 h-4" />}
+                    isDisabled={preparingPhoto}
                     onClick={handleRetake}
                   />
                   <Button
                     variant="primary"
                     label="Upload Photo"
                     icon={<Upload className="w-4 h-4" />}
+                    isLoading={preparingPhoto}
                     onClick={() => fileInputRef.current?.click()}
                   />
                 </HStack>
@@ -268,7 +271,13 @@ export default function MedicineScanner({
           </VStack>
         ) : (
           <VStack gap={3}>
-            <VStack className="relative w-full aspect-[4/3] rounded-lg overflow-hidden border border-border bg-inverted">
+            {cameraState === 'starting' && (
+              <Text role="status" className="sr-only">Starting camera</Text>
+            )}
+            <VStack
+              aria-busy={cameraState === 'starting'}
+              className="relative w-full aspect-[4/3] rounded-lg overflow-hidden border border-border bg-inverted"
+            >
               <video
                 ref={videoRef}
                 autoPlay
@@ -280,13 +289,19 @@ export default function MedicineScanner({
                 className="w-full h-full object-cover"
               />
 
-              <VStack className="absolute inset-6 pointer-events-none border border-on-dark/30 rounded-md">
-                <motion.div
-                  animate={{ opacity: [0.35, 0.85, 0.35] }}
-                  transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-                  className="w-full h-0.5 bg-accent mt-auto mb-auto"
-                />
-              </VStack>
+              {cameraState === 'starting' ? (
+                <VStack className="absolute inset-0 pointer-events-none">
+                  <Skeleton radius="none" />
+                </VStack>
+              ) : (
+                <VStack className="absolute inset-6 pointer-events-none border border-on-dark/30 rounded-md">
+                  <motion.div
+                    animate={{ opacity: [0.35, 0.85, 0.35] }}
+                    transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+                    className="w-full h-0.5 bg-accent mt-auto mb-auto"
+                  />
+                </VStack>
+              )}
             </VStack>
 
             <HStack gap={2} justify="between" align="center" wrap="wrap">
@@ -298,13 +313,14 @@ export default function MedicineScanner({
                   variant="secondary"
                   label="Upload Photo"
                   icon={<Upload className="w-4 h-4" />}
+                  isLoading={preparingPhoto}
                   onClick={() => fileInputRef.current?.click()}
                 />
                 <Button
                   variant="primary"
                   label="Capture Photo"
                   icon={<Camera className="w-4 h-4" />}
-                  isDisabled={cameraState !== 'ready'}
+                  isDisabled={cameraState !== 'ready' || preparingPhoto}
                   onClick={handleCapture}
                 />
               </HStack>
