@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Heading } from '@astryxdesign/core/Heading';
 import { List, ListItem } from '@astryxdesign/core/List';
-import { Card } from '@astryxdesign/core/Card';
+import { Section } from '@astryxdesign/core/Section';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Text } from '@astryxdesign/core/Text';
@@ -33,7 +33,7 @@ export default function MedicineInventoryList({
   const headingId = useId();
 
   return (
-    <Card padding={0} className="@container">
+    <Section variant="section" padding={0} className="@container max-md:mx-0">
       <HStack
         paddingInline={4}
         paddingBlock={3}
@@ -119,6 +119,6 @@ export default function MedicineInventoryList({
           );
         })}
       </List>
-    </Card>
+    </Section>
   );
 }
