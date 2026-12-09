@@ -6,6 +6,7 @@ export const AI_USAGE_CHANGED = 'meditrack-ai-usage-changed';
 
 export interface ScannedMedicineResult {
   name: string;
+  composition: string;
   expiry: string;
   purpose: string;
   quantity?: string;
@@ -57,6 +58,7 @@ export async function scanMedicine(
 
   return {
     name: data.name || '',
+    composition: data.composition || '',
     expiry: data.expiry || '',
     purpose: data.purpose || '',
     quantity: data.quantity || '',

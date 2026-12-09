@@ -9,6 +9,7 @@ import {
 export interface Medicine {
   id: string;
   name: string;
+  composition?: string;
   expiry: string;
   purpose: string;
   quantity?: string;
@@ -16,6 +17,7 @@ export interface Medicine {
   manufacturer?: string;
   notes?: string;
   aiDetails?: string;
+  hasScanPhoto?: boolean;
   dosageSchedule?: string[];
   reminderDaysBeforeExpiry?: number;
   userId: string;
@@ -25,6 +27,7 @@ export interface Medicine {
 
 export interface MedicineFormValues {
   name: string;
+  composition: string;
   expiry: string;
   purpose: string;
   quantity: string;
@@ -33,6 +36,8 @@ export interface MedicineFormValues {
   notes: string;
   reminderDaysBeforeExpiry: number;
 }
+
+export const MEDICINE_COMPOSITION_MAX_LENGTH = 1000;
 
 export interface ExpiryBatch {
   expiry: string;

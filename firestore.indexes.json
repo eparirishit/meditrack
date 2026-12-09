@@ -10,6 +10,7 @@
     }
   ],
   "fieldOverrides": [
-    { "collectionGroup": "aiChatTranscripts", "fieldPath": "exchanges", "indexes": [] }
+    { "collectionGroup": "aiChatTranscripts", "fieldPath": "exchanges", "indexes": [] },
+    { "collectionGroup": "medicineScanPhotos", "fieldPath": "jpeg", "indexes": [] }
   ]
 }

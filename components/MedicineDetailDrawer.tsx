@@ -8,6 +8,7 @@ import {
   Clock,
   Edit3,
   FileText,
+  FlaskConical,
   Package,
   Plus,
   RefreshCw,
@@ -36,6 +37,7 @@ import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { Banner } from '@astryxdesign/core/Banner';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { useIsMobile } from '@/hooks/use-mobile';
+import MedicineScanPhoto from './MedicineScanPhoto';
 import {
   formatExpiryDate,
   formatRelativeExpiry,
@@ -244,7 +246,21 @@ export default function MedicineDetailDrawer({
                 >
                   <Text hasTabularNumbers>{reminderDays} days before expiry</Text>
                 </MetadataListItem>
+
+                {currentMed.composition && (
+                  <MetadataListItem
+                    label="Composition"
+                    icon={<FlaskConical className="size-4 text-secondary" />}
+                    className="col-span-full"
+                  >
+                    <Text className="whitespace-pre-line wrap-anywhere">{currentMed.composition}</Text>
+                  </MetadataListItem>
+                )}
               </MetadataList>
+
+              {isOpen && currentMed.hasScanPhoto && (
+                <MedicineScanPhoto key={currentMed.id} medicineId={currentMed.id} userId={currentMed.userId} />
+              )}
 
               {hasBatches && (
                 <VStack gap={2}>
@@ -277,33 +293,37 @@ export default function MedicineDetailDrawer({
 
               <Divider />
 
-              <HStack gap={2} wrap="wrap">
+              <HStack gap={2} wrap="wrap" className="max-md:grid max-md:grid-cols-3">
                 <Button
                   variant="primary"
                   label="Edit Details"
-                  className="max-sm:min-h-11"
-                  icon={<Edit3 className="w-4 h-4" />}
+                  className="max-md:min-h-11"
+                  icon={isMobile ? undefined : <Edit3 className="w-4 h-4" />}
                   onClick={() => onEdit(currentMed)}
-                />
+                >
+                  {isMobile ? 'Edit' : undefined}
+                </Button>
                 <Button
                   variant="secondary"
-                  className="max-sm:min-h-11"
+                  className="max-md:min-h-11"
                   label={
                     currentMed.aiDetails ? 'View Safety Report' : 'Generate AI Report'
                   }
-                  icon={<Sparkles className="w-4 h-4" />}
+                  icon={isMobile ? undefined : <Sparkles className="w-4 h-4" />}
                   onClick={() => {
                     setActiveTab('report');
                     if (!currentMed.aiDetails && !isAiLoading) {
                       void onGenerateAiReport(currentMed);
                     }
                   }}
-                />
+                >
+                  {isMobile ? 'Report' : undefined}
+                </Button>
                 <Button
                   variant="ghost"
                   label="Remove"
-                  className="max-sm:min-h-11"
-                  icon={<Trash2 className="w-4 h-4 text-error" />}
+                  className="max-md:min-h-11 max-md:text-error"
+                  icon={isMobile ? undefined : <Trash2 className="w-4 h-4 text-error" />}
                   onClick={() => setIsDeleteConfirmOpen(true)}
                 />
               </HStack>
@@ -485,7 +505,9 @@ export default function MedicineDetailDrawer({
           setDeleteError(null);
         }}
         title={`Remove ${currentMed.name}?`}
-        description={deleteError || 'This permanently deletes the medicine record and its dosage schedule from your cabinet.'}
+        description={deleteError || (currentMed.hasScanPhoto
+          ? 'This permanently deletes the medicine, its dosage schedule, and its scan photo from your cabinet.'
+          : 'This permanently deletes the medicine record and its dosage schedule from your cabinet.')}
         actionLabel="Remove Medicine"
         cancelLabel="Keep"
         actionVariant="destructive"

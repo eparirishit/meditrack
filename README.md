@@ -20,7 +20,9 @@ Run `npm test` and `npm run lint` to check changes locally.
 
 MediTrack defaults to OpenAI with `gpt-4.1-mini`. To use another Chat Completions-compatible provider, set `AI_BASE_URL`, `AI_API_KEY`, and `AI_MODEL` in `.env.local`. Use the provider's API base URL, such as `https://provider.example/v1`. Production requires HTTPS. The provider must support image inputs, JSON Schema structured outputs, and `max_completion_tokens`.
 
-The scanner accepts JPEG, PNG, WebP, and non-animated GIF uploads up to 8 MB. It re-encodes uploads as JPEGs in the browser to remove source metadata before sending the image when you select **Extract Details**. A medication report shares the medicine name. The **Review my cabinet** prompt shares the name, purpose, and expiry date for up to 25 entries.
+The scanner accepts JPEG, PNG, WebP, and non-animated GIF uploads up to 8 MB. It re-encodes uploads as JPEGs in the browser to remove source metadata before sending the image when you select **Extract Details**. Check the product name and the separate **Composition** field against the package before saving. A medication report shares the medicine name and any saved composition. The **Review my cabinet** prompt shares the name, purpose, and expiry date for up to 25 entries.
+
+Saving a scanned medicine keeps the same prepared JPEG in a private Firestore document. Open **Scan photo** in the medicine details to review it. The photo is deleted with the medicine. Publish the updated Firestore rules and indexes before releasing this feature.
 
 MediTrack sends `store: false` to the provider. OpenAI's default API abuse-monitoring logs may retain content for up to 30 days, subject to the exceptions in its policy. Check the configured project's retention controls before submitting personal information. [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data)
 

@@ -18,13 +18,14 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from '@astryxdesign/core/SegmentedControl';
-import { isISODate, summarizeExpiryBatches, type MedicineFormValues } from '@/lib/medicine-utils';
+import { isISODate, MEDICINE_COMPOSITION_MAX_LENGTH, summarizeExpiryBatches, type MedicineFormValues } from '@/lib/medicine-utils';
 
 type BatchDraft = { id: number; expiry: string; tablets: string };
 
 interface MedicineFormDialogProps {
   isOpen: boolean;
   isEditing: boolean;
+  isScanned: boolean;
   initialValues: MedicineFormValues;
   isSubmitting: boolean;
   onOpenChange: (isOpen: boolean) => void;
@@ -36,6 +37,7 @@ const ALERT_LEAD_OPTIONS = ['3', '7', '14', '30'] as const;
 export default function MedicineFormDialog({
   isOpen,
   isEditing,
+  isScanned,
   initialValues,
   isSubmitting,
   onOpenChange,
@@ -78,6 +80,11 @@ export default function MedicineFormDialog({
       setErrorMessage('Please enter a medicine name.');
       return;
     }
+    const composition = values.composition.trim();
+    if (composition.length > MEDICINE_COMPOSITION_MAX_LENGTH) {
+      setErrorMessage('Keep the composition to 1,000 characters or fewer.');
+      return;
+    }
     if (!batches.length && (expiryEntryError.current || !isISODate(values.expiry))) {
       setErrorMessage('Please select or enter a valid expiry date.');
       return;
@@ -95,6 +102,7 @@ export default function MedicineFormDialog({
       await onSubmit({
         ...values,
         name: values.name.trim(),
+        composition,
         purpose: values.purpose.trim(),
         quantity: values.quantity.trim(),
         manufacturer: values.manufacturer.trim(),
@@ -141,7 +149,7 @@ export default function MedicineFormDialog({
                       isRequired
                       value={values.name}
                       onChange={(name) => setValues((prev) => ({ ...prev, name }))}
-                      placeholder="e.g. Paracetamol 500 mg"
+                      placeholder="e.g. Panadol"
                       width="100%"
                     />
                     {!batches.length && <DateInput
@@ -157,6 +165,17 @@ export default function MedicineFormDialog({
                       width="100%"
                     />}
                   </Grid>
+                  <TextArea
+                    label="Composition"
+                    description="Active ingredients and strengths as printed on the package."
+                    isOptional
+                    value={values.composition}
+                    onChange={(composition) => setValues((prev) => ({ ...prev, composition }))}
+                    placeholder="e.g. Paracetamol 500 mg"
+                    rows={2}
+                    htmlMaxLength={MEDICINE_COMPOSITION_MAX_LENGTH}
+                    width="100%"
+                  />
                   {batches.length > 0 && (
                     <VStack gap={3}>
                       <Heading level={4}>Expiry batches</Heading>
@@ -252,6 +271,7 @@ export default function MedicineFormDialog({
                   <Heading level={3}>Optional details</Heading>
                   <TextInput
                     label="Purpose / Indication"
+                    description={isScanned ? 'Check the suggested use before saving.' : undefined}
                     isOptional
                     value={values.purpose}
                     onChange={(purpose) => setValues((prev) => ({ ...prev, purpose }))}

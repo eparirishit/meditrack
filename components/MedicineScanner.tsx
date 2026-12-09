@@ -8,7 +8,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { scanMedicine, type ScannedMedicineResult } from '@/lib/medicine-ai';
-import { prepareScanPhoto } from '@/lib/scan-photo';
+import { encodeScanPhoto, prepareScanPhoto } from '@/lib/scan-photo';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { Layout, LayoutContent, LayoutFooter } from '@astryxdesign/core/Layout';
 import { Heading } from '@astryxdesign/core/Heading';
@@ -21,7 +21,7 @@ import { Skeleton } from '@astryxdesign/core/Skeleton';
 
 interface MedicineScannerProps {
   userId: string;
-  onScanComplete: (data: ScannedMedicineResult) => void;
+  onScanComplete: (data: ScannedMedicineResult, photo: string) => void;
   onClose: () => void;
 }
 
@@ -127,10 +127,13 @@ export default function MedicineScanner({
     if (!ctx) return;
 
     ctx.drawImage(video, 0, 0, width, height);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-    setCapturedImage(dataUrl);
-    setErrorMessage(null);
-    stopTracks();
+    try {
+      setCapturedImage(encodeScanPhoto(canvas, 0.85));
+      setErrorMessage(null);
+      stopTracks();
+    } catch {
+      setErrorMessage('Could not prepare this scan photo. Retake it or upload a different photo.');
+    }
   };
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -174,7 +177,7 @@ export default function MedicineScanner({
     try {
       const extracted = await scanMedicine(capturedImage, userId);
       if (version !== requestVersion.current) return;
-      onScanComplete(extracted);
+      onScanComplete(extracted, capturedImage);
     } catch (err) {
       if (version !== requestVersion.current) return;
       setErrorMessage(
@@ -276,11 +279,11 @@ export default function MedicineScanner({
                   <Heading level={3}>{capturedImage ? 'Review your photo' : 'What to include'}</Heading>
                   <Text type="supporting">
                     {capturedImage
-                      ? 'Check that the product name, expiry label and date, and manufacturer are readable.'
-                      : 'Get close enough to read the product name, expiry label and date, and manufacturer. Avoid glare.'}
+                      ? 'Check that the product name, composition, expiry date, and manufacturer are readable.'
+                      : 'Get close enough to read the packaging. Include the product name, composition, and expiry label where visible.'}
                   </Text>
                   <Text type="supporting" color="secondary">
-                    Extract Details sends the photo to the AI provider.
+                    Extract Details sends the photo to the AI provider. Saving the medicine keeps the photo in your private cabinet.
                   </Text>
                 </VStack>
               </HStack>

@@ -13,13 +13,14 @@ import {
   Search,
   Sparkles,
   Sun,
+  X,
 } from 'lucide-react';
 import {
   addDoc,
   arrayRemove,
   arrayUnion,
+  Bytes,
   collection,
-  deleteDoc,
   doc,
   onSnapshot,
   orderBy,
@@ -36,9 +37,12 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useThemeMode } from '@/app/providers';
 import { firestoreFailure } from '@/lib/firebase-errors';
 import { getMedicineDetails, type ScannedMedicineResult } from '@/lib/medicine-ai';
+import { medicineScanPhotoRef } from '@/lib/medicine-scan-photos';
+import { readScanPhotoBase64 } from '@/lib/scan-photo';
 import {
   getExpiryStatus,
   getMedicineExpiryEntries,
+  getStatusDotVariant,
   summarizeExpiryBatches,
   LEGACY_EXPIRY_REMINDER_DAYS,
   type Medicine,
@@ -59,7 +63,6 @@ import {
   LayoutHeader,
 } from '@astryxdesign/core/Layout';
 import { VStack, HStack } from '@astryxdesign/core/Stack';
-import { Grid } from '@astryxdesign/core/Grid';
 import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
@@ -74,6 +77,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from '@astryxdesign/core/SegmentedControl';
+import { Selector } from '@astryxdesign/core/Selector';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Center } from '@astryxdesign/core/Center';
 import { Avatar } from '@astryxdesign/core/Avatar';
@@ -93,6 +97,7 @@ type StatusFilter = 'all' | 'expired' | 'soon' | 'good';
 
 const EMPTY_FORM_VALUES: MedicineFormValues = {
   name: '',
+  composition: '',
   expiry: '',
   purpose: '',
   quantity: '',
@@ -123,6 +128,7 @@ export default function Dashboard() {
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingMed, setEditingMed] = useState<Medicine | null>(null);
+  const [scanPhoto, setScanPhoto] = useState<string | null>(null);
   const [formInitialValues, setFormInitialValues] =
     useState<MedicineFormValues>(EMPTY_FORM_VALUES);
   const [isFormSubmitting, setIsFormSubmitting] = useState(false);
@@ -133,6 +139,7 @@ export default function Dashboard() {
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [chatActionsTarget, setChatActionsTarget] = useState<HTMLElement | null>(null);
 
   // AppShell hides the drawer on wider screens and leaves its controlled state to the caller.
   if (!isMobile && mobileNavOpen) {
@@ -199,6 +206,12 @@ export default function Dashboard() {
   const expiryAlert = stats.expired > 0 ? 'expired' : 'soon';
   const expiryAlertCount = stats[expiryAlert];
   const expiryAlertKey = `${expiryAlert}:${expiryAlertCount}`;
+  const filterOptions = [
+    { value: 'all', label: `All (${stats.total})` },
+    { value: 'expired', label: `Expired (${stats.expired})` },
+    { value: 'soon', label: `Soon (${stats.soon})` },
+    { value: 'good', label: `Good (${stats.good})` },
+  ] satisfies { value: StatusFilter; label: string }[];
 
   const todayDosesCount = useMemo(() => {
     return medicines.reduce(
@@ -207,14 +220,15 @@ export default function Dashboard() {
     );
   }, [medicines]);
 
+  const normalizedSearch = search.trim().toLowerCase();
   const filteredMedicines = useMemo(() => {
-    const queryLower = search.trim().toLowerCase();
     return medicines.filter((m) => {
       const matchesText =
-        !queryLower ||
-        m.name.toLowerCase().includes(queryLower) ||
-        (m.purpose || '').toLowerCase().includes(queryLower) ||
-        (m.manufacturer || '').toLowerCase().includes(queryLower);
+        !normalizedSearch ||
+        m.name.toLowerCase().includes(normalizedSearch) ||
+        (m.composition || '').toLowerCase().includes(normalizedSearch) ||
+        (m.purpose || '').toLowerCase().includes(normalizedSearch) ||
+        (m.manufacturer || '').toLowerCase().includes(normalizedSearch);
 
       if (!matchesText) return false;
       if (filter === 'all') return true;
@@ -222,10 +236,11 @@ export default function Dashboard() {
         getExpiryStatus(m.expiry, m.reminderDaysBeforeExpiry, today) === filter
       );
     });
-  }, [medicines, search, filter, today]);
+  }, [medicines, normalizedSearch, filter, today]);
 
-  const openAddDialog = (prefill?: Partial<MedicineFormValues>) => {
+  const openAddDialog = (prefill?: Partial<MedicineFormValues>, photo: string | null = null) => {
     setEditingMed(null);
+    setScanPhoto(photo);
     setFormInitialValues({
       ...EMPTY_FORM_VALUES,
       ...prefill,
@@ -235,8 +250,10 @@ export default function Dashboard() {
 
   const openEditDialog = (med: Medicine) => {
     setEditingMed(med);
+    setScanPhoto(null);
     setFormInitialValues({
       name: med.name || '',
+      composition: med.composition ?? '',
       expiry: med.expiry || '',
       purpose: med.purpose || '',
       quantity: med.quantity || '',
@@ -264,30 +281,46 @@ export default function Dashboard() {
         const saved = await runTransaction(db, async (transaction) => {
           const current = await transaction.get(ref);
           const currentMedicine = current.data() as Medicine | undefined;
-          if (!currentMedicine || JSON.stringify(getMedicineExpiryEntries(currentMedicine)) !== JSON.stringify(getMedicineExpiryEntries(editingMed))) {
+          if (!currentMedicine || currentMedicine.name !== editingMed.name ||
+              (currentMedicine.composition ?? '') !== (editingMed.composition ?? '') ||
+              JSON.stringify(getMedicineExpiryEntries(currentMedicine)) !== JSON.stringify(getMedicineExpiryEntries(editingMed))) {
             return false;
           }
+          const identityChanged = currentMedicine.name !== values.name ||
+            (currentMedicine.composition ?? '') !== values.composition;
           transaction.update(ref, {
             ...values,
-            ...(current.get('name') !== values.name ? { aiDetails: '' } : {}),
+            ...(identityChanged ? { aiDetails: '' } : {}),
             updatedAt: serverTimestamp(),
           });
           return true;
         });
-        if (!saved) throw new StockChangedError();
+        if (!saved) throw new MedicineChangedError();
       } else {
-        await addDoc(collection(db, 'medicines'), {
+        const record = {
           ...values,
           dosageSchedule: [],
           userId: user.uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (scanPhoto) {
+          const medicine = doc(collection(db, 'medicines'));
+          const photo = medicineScanPhotoRef(user.uid, medicine.id);
+          const jpeg = Bytes.fromBase64String(readScanPhotoBase64(scanPhoto));
+          await runTransaction(db, async (transaction) => {
+            transaction.set(medicine, { ...record, hasScanPhoto: true });
+            transaction.set(photo, { jpeg });
+          });
+        } else {
+          await addDoc(collection(db, 'medicines'), record);
+        }
       }
       setIsFormOpen(false);
       setEditingMed(null);
+      setScanPhoto(null);
     } catch (error) {
-      if (error instanceof StockChangedError) throw error;
+      if (error instanceof MedicineChangedError) throw error;
       throw firestoreFailure(error, 'save');
     } finally {
       setIsFormSubmitting(false);
@@ -313,8 +346,16 @@ export default function Dashboard() {
   };
 
   const handleDeleteMedicine = async (id: string) => {
+    if (!user) return;
     try {
-      await deleteDoc(doc(db, 'medicines', id));
+      const medicine = doc(db, 'medicines', id);
+      await runTransaction(db, async (transaction) => {
+        const current = await transaction.get(medicine);
+        if (current.get('hasScanPhoto') === true) {
+          transaction.delete(medicineScanPhotoRef(user.uid, id));
+        }
+        transaction.delete(medicine);
+      });
       if (selectedMedId === id) {
         setIsDrawerOpen(false);
         setSelectedMedId(null);
@@ -329,12 +370,14 @@ export default function Dashboard() {
     setAiError(null);
     setIsAiLoading(true);
     try {
-      const report = await getMedicineDetails(med.name, user.uid);
+      const composition = med.composition ?? '';
+      const query = composition ? `${med.name}\nComposition: ${composition}` : med.name;
+      const report = await getMedicineDetails(query, user.uid);
       try {
         const ref = doc(db, 'medicines', med.id);
         await runTransaction(db, async (transaction) => {
           const current = await transaction.get(ref);
-          if (current.get('name') !== med.name) return;
+          if (current.get('name') !== med.name || (current.get('composition') ?? '') !== composition) return;
           transaction.update(ref, {
             aiDetails: report,
             updatedAt: serverTimestamp(),
@@ -354,17 +397,19 @@ export default function Dashboard() {
     }
   };
 
-  const handleScanComplete = (data: ScannedMedicineResult) => {
+  const handleScanComplete = (data: ScannedMedicineResult, photo: string) => {
     setIsScannerOpen(false);
     openAddDialog({
       name: data.name || '',
+      composition: data.composition,
       expiry: data.expiry || '',
       purpose: data.purpose || '',
       quantity: data.quantity || '',
       manufacturer: data.manufacturer || '',
-    });
+    }, photo);
   };
 
+  const headerGap = isMobile && activeNav !== 'schedule' ? 1 : 2;
   const pageTitle =
     activeNav === 'cabinet'
       ? 'Medicine Cabinet'
@@ -507,10 +552,14 @@ export default function Dashboard() {
           contentWidth={960}
           header={
             <LayoutHeader hasDivider>
-              <HStack align="center" width="100%" gap={2}>
-                <HStack gap={2} align="center" className="min-w-0 flex-1">
+              <HStack align="center" width="100%" gap={headerGap}>
+                <HStack gap={headerGap} align="center" className="min-w-0 flex-1">
                   <MobileNavToggle label="Open navigation" className="shrink-0 max-md:min-h-11 max-md:min-w-11" />
-                  <Heading level={2} wordBreak="break-word" className="min-w-0 max-md:text-lg">
+                  <Heading
+                    level={2}
+                    wordBreak="break-word"
+                    className={`min-w-0 ${activeNav === 'schedule' ? 'max-md:text-lg' : 'max-md:text-base'}`}
+                  >
                     {pageTitle}
                   </Heading>
                 </HStack>
@@ -524,23 +573,27 @@ export default function Dashboard() {
                   onClick={toggleMode}
                 />
 
-                <HStack gap={2} align="center" className="hidden md:flex">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    label="Scan"
-                    icon={<Camera className="w-4 h-4" />}
-                    onClick={() => setIsScannerOpen(true)}
-                  />
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    label="Add"
-                    icon={<Plus className="w-4 h-4" />}
-                    onClick={() => openAddDialog()}
-                  />
-                </HStack>
-                {isMobile && (
+                {activeNav === 'ai' ? (
+                  <HStack ref={setChatActionsTarget} gap={isMobile ? 1 : 2} align="center" className="shrink-0" />
+                ) : (
+                  <HStack gap={2} align="center" className="hidden md:flex">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      label="Scan"
+                      icon={<Camera className="w-4 h-4" />}
+                      onClick={() => setIsScannerOpen(true)}
+                    />
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      label="Add"
+                      icon={<Plus className="w-4 h-4" />}
+                      onClick={() => openAddDialog()}
+                    />
+                  </HStack>
+                )}
+                {isMobile && activeNav !== 'ai' && (
                   <DropdownMenu
                     presentation="bottom-sheet"
                     button={{
@@ -581,12 +634,40 @@ export default function Dashboard() {
           }
           content={
             <LayoutContent
-              padding={activeNav === 'ai' ? 2 : 5}
+              padding={activeNav === 'ai' ? 2 : isMobile && activeNav === 'cabinet' ? 3 : 5}
               role="main"
             >
               {activeNav === 'cabinet' && (
-                <VStack gap={5}>
-                  {expiryAlertCount > 0 && dismissedExpiryAlert !== expiryAlertKey && (
+                <VStack gap={isMobile ? 3 : 4}>
+                  {expiryAlertCount > 0 && dismissedExpiryAlert !== expiryAlertKey && (isMobile ? (
+                    <HStack align="center" gap={1} paddingInlineStart={3} className="rounded-lg border border-border bg-muted">
+                      <StatusDot
+                        variant={expiryAlert === 'expired' ? 'error' : 'warning'}
+                        label={expiryAlert === 'expired' ? 'Expired' : 'Expiring soon'}
+                        aria-hidden="true"
+                      />
+                      <Text type="supporting" weight="semibold" role="status" className="min-w-0 flex-1">
+                        {expiryAlertCount} {expiryAlert === 'expired' ? 'expired' : 'expiring soon'}
+                      </Text>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        label={expiryAlert === 'expired' ? 'View expired medicines' : 'View medicines expiring soon'}
+                        className="min-h-11 min-w-11 shrink-0"
+                        onClick={() => setFilter(expiryAlert)}
+                      >
+                        View
+                      </Button>
+                      <IconButton
+                        size="sm"
+                        variant="ghost"
+                        label="Dismiss expiry notification"
+                        icon={<X aria-hidden="true" className="size-4" />}
+                        className="min-h-11 min-w-11 shrink-0"
+                        onClick={() => setDismissedExpiryAlert(expiryAlertKey)}
+                      />
+                    </HStack>
+                  ) : (
                     <Banner
                       status={expiryAlert === 'expired' ? 'error' : 'warning'}
                       title={expiryAlert === 'expired'
@@ -595,124 +676,73 @@ export default function Dashboard() {
                       isDismissable
                       dismissLabel="Dismiss expiry notification"
                       onDismiss={() => setDismissedExpiryAlert(expiryAlertKey)}
-                      description={
-                        <VStack gap={2} align="start">
-                          {expiryAlert === 'expired'
-                            ? 'Review expired items and dispose of them safely.'
-                            : 'Check upcoming expiry dates before restocking.'}
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            label={expiryAlert === 'expired' ? 'Show Expired' : 'Show Soon'}
-                            onClick={() => setFilter(expiryAlert)}
-                          />
-                        </VStack>
-                      }
+                      description={expiryAlert === 'expired'
+                        ? 'Review expired items and dispose of them safely.'
+                        : 'Check upcoming expiry dates before restocking.'}
+                      endContent={(
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          label={expiryAlert === 'expired' ? 'Show Expired' : 'Show Soon'}
+                          onClick={() => setFilter(expiryAlert)}
+                        />
+                      )}
                     />
+                  ))}
+
+                  {stats.total > 0 && (
+                    <HStack gap={isMobile ? 2 : 3} align="end" wrap={isMobile ? 'nowrap' : 'wrap'} justify="between">
+                      <TextInput
+                        type="search"
+                        label="Search cabinet"
+                        isLabelHidden
+                        placeholder={isMobile ? 'Search medicines…' : 'Search name or ingredient…'}
+                        startIcon={<Search className="size-4" />}
+                        hasClear
+                        value={search}
+                        onChange={setSearch}
+                        width="100%"
+                        containerClassName="min-w-0 flex-1 md:min-w-56"
+                        controlClassName={isMobile ? 'min-h-11' : undefined}
+                      />
+                      {isMobile ? (
+                        <Selector
+                          label="Filter medicines by expiry status"
+                          isLabelHidden
+                          options={filterOptions}
+                          value={filter}
+                          onChange={(value) => setFilter(value as StatusFilter)}
+                          presentation="bottom-sheet"
+                          variant="secondary"
+                          containerClassName="shrink-0"
+                          controlClassName="min-h-11"
+                        />
+                      ) : (
+                        <SegmentedControl
+                          label="Filter medicines by expiry status"
+                          value={filter}
+                          size="md"
+                          onChange={(value) => setFilter(value as StatusFilter)}
+                        >
+                          {filterOptions.map(({ value, label }) => (
+                            <SegmentedControlItem
+                              key={value}
+                              value={value}
+                              label={label}
+                              icon={value !== 'all' && (
+                                <StatusDot variant={getStatusDotVariant(value)} label={label} aria-hidden="true" />
+                              )}
+                            />
+                          ))}
+                        </SegmentedControl>
+                      )}
+                    </HStack>
                   )}
 
-                  <Grid columns={{ minWidth: 140 }} gap={3}>
-                    {(
-                      [
-                        {
-                          id: 'all',
-                          label: 'Total Tracked',
-                          value: stats.total,
-                          dot: 'neutral' as const,
-                        },
-                        {
-                          id: 'good',
-                          label: 'Good',
-                          value: stats.good,
-                          dot: 'success' as const,
-                        },
-                        {
-                          id: 'soon',
-                          label: 'Expiring Soon',
-                          value: stats.soon,
-                          dot: 'warning' as const,
-                        },
-                        {
-                          id: 'expired',
-                          label: 'Expired',
-                          value: stats.expired,
-                          dot: 'error' as const,
-                        },
-                      ] as const
-                    ).map((tile) => {
-                      const isSelected = filter === tile.id;
-                      return (
-                        <button
-                          key={tile.id}
-                          type="button"
-                          onClick={() => setFilter(tile.id)}
-                          className={`text-left rounded-lg border p-3.5 transition-colors cursor-pointer ${
-                            isSelected
-                              ? 'border-border-strong bg-surface shadow-sm'
-                              : 'border-border bg-surface hover:bg-muted'
-                          }`}
-                        >
-                          <VStack gap={1.5}>
-                            <HStack gap={1.5} align="center">
-                              <StatusDot
-                                variant={tile.dot}
-                                label={tile.label}
-                              />
-                              <Text type="supporting" color="secondary">
-                                {tile.label}
-                              </Text>
-                            </HStack>
-                            <Heading level={2}>
-                              <Text hasTabularNumbers>{tile.value}</Text>
-                            </Heading>
-                          </VStack>
-                        </button>
-                      );
-                    })}
-                  </Grid>
-
-                  <HStack gap={3} align="end" wrap="wrap" justify="between">
-                    <TextInput
-                      type="search"
-                      label="Search cabinet"
-                      isLabelHidden
-                      placeholder="Search by medicine, purpose, or maker..."
-                      startIcon={<Search className="w-4 h-4" />}
-                      hasClear
-                      value={search}
-                      onChange={setSearch}
-                      width="100%"
-                      containerClassName="flex-1 min-w-[220px]"
-                    />
-
-                    <SegmentedControl
-                      label="Filter medicines by expiry status"
-                      value={filter}
-                      size="md"
-                      onChange={(val) => setFilter(val as StatusFilter)}
-                    >
-                      <SegmentedControlItem
-                        value="all"
-                        label={`All (${stats.total})`}
-                      />
-                      <SegmentedControlItem
-                        value="expired"
-                        label={`Expired (${stats.expired})`}
-                      />
-                      <SegmentedControlItem
-                        value="soon"
-                        label={`Soon (${stats.soon})`}
-                      />
-                      <SegmentedControlItem
-                        value="good"
-                        label={`Good (${stats.good})`}
-                      />
-                    </SegmentedControl>
-                  </HStack>
-
                   {filteredMedicines.length === 0 ? (
-                    <Card variant="muted" padding={6}>
+                    <Card variant="muted" padding={isMobile ? 4 : 6}>
                       <EmptyState
+                        isCompact={isMobile}
                         title={
                           medicines.length === 0
                             ? 'Your medicine cabinet is empty'
@@ -756,6 +786,8 @@ export default function Dashboard() {
                   ) : (
                     <MedicineInventoryList
                       medicines={filteredMedicines}
+                      filterKey={`${filter}:${normalizedSearch}`}
+                      isCompact={isMobile}
                       today={today}
                       selectedId={isDrawerOpen ? selectedMedId : null}
                       onSelect={handleOpenDetail}
@@ -773,7 +805,14 @@ export default function Dashboard() {
                 />
               )}
 
-              {activeNav === 'ai' && user && <AiAssistantView medicines={medicines} userId={user.uid} />}
+              {activeNav === 'ai' && user && (
+                <AiAssistantView
+                  medicines={medicines}
+                  userId={user.uid}
+                  isMobile={isMobile}
+                  headerActionsTarget={chatActionsTarget}
+                />
+              )}
             </LayoutContent>
           }
         />
@@ -810,11 +849,15 @@ export default function Dashboard() {
         key={`${isFormOpen}-${editingMed?.id ?? 'new'}-${formInitialValues.name}-${formInitialValues.expiry}`}
         isOpen={isFormOpen}
         isEditing={Boolean(editingMed)}
+        isScanned={Boolean(scanPhoto)}
         initialValues={formInitialValues}
         isSubmitting={isFormSubmitting}
         onOpenChange={(open) => {
           setIsFormOpen(open);
-          if (!open) setEditingMed(null);
+          if (!open) {
+            setEditingMed(null);
+            setScanPhoto(null);
+          }
         }}
         onSubmit={handleFormSubmit}
       />
@@ -830,8 +873,8 @@ export default function Dashboard() {
   );
 }
 
-class StockChangedError extends Error {
+class MedicineChangedError extends Error {
   constructor() {
-    super('Stock changed since you opened this form. Close it and reopen the medicine to see the latest quantities and dates.');
+    super('This medicine changed while you were editing. Close the form and reopen it to see the latest details.');
   }
 }

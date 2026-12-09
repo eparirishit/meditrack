@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
-import { History, Plus, Sparkles } from 'lucide-react';
+import { History, MessageSquarePlus, Sparkles } from 'lucide-react';
 import {
   ChatLayout,
   ChatMessageList,
@@ -26,6 +27,8 @@ import AiChatHistory from './AiChatHistory';
 interface AiAssistantViewProps {
   medicines: Medicine[];
   userId: string;
+  isMobile: boolean;
+  headerActionsTarget: HTMLElement | null;
 }
 
 const CABINET_PROMPT = 'Review my cabinet for storage tips and key precautions.';
@@ -36,7 +39,7 @@ const STARTER_PROMPTS = [
   'How should unused or expired antibiotics be disposed of?',
 ];
 
-export default function AiAssistantView({ medicines, userId }: AiAssistantViewProps) {
+export default function AiAssistantView({ medicines, userId, isMobile, headerActionsTarget }: AiAssistantViewProps) {
   const [chat, setChat] = useState<SavedChat | null>(null);
   const [input, setInput] = useState('');
   const [isResponding, setIsResponding] = useState(false);
@@ -113,26 +116,34 @@ export default function AiAssistantView({ medicines, userId }: AiAssistantViewPr
   return (
     <VStack width="100%" height="100%" gap={2}>
       <AiUsagePanel key={userId} userId={userId} />
-      <HStack align="center" justify="end" gap={2} wrap="wrap">
-        <Button
-          label="History"
-          variant="ghost"
-          size="sm"
-          className="max-sm:min-h-11"
-          icon={<History aria-hidden="true" className="size-4" />}
-          isDisabled={isResponding}
-          onClick={() => setIsHistoryOpen(true)}
-        />
-        <Button
-          label="New Chat"
-          variant="secondary"
-          size="sm"
-          className="max-sm:min-h-11"
-          icon={<Plus aria-hidden="true" className="size-4" />}
-          isDisabled={isResponding}
-          onClick={() => switchChat(null)}
-        />
-      </HStack>
+      {headerActionsTarget && createPortal(
+        <>
+          <Button
+            label="History"
+            variant="secondary"
+            size={isMobile ? 'lg' : 'sm'}
+            isIconOnly={isMobile}
+            tooltip={isMobile ? 'Chat history' : undefined}
+            aria-haspopup="dialog"
+            className="max-md:size-11"
+            icon={<History aria-hidden="true" className="size-4 max-md:size-5" />}
+            isDisabled={isResponding}
+            onClick={() => setIsHistoryOpen(true)}
+          />
+          <Button
+            label="New Chat"
+            variant="primary"
+            size={isMobile ? 'lg' : 'sm'}
+            isIconOnly={isMobile}
+            tooltip={isMobile ? 'New Chat' : undefined}
+            className="max-md:size-11"
+            icon={<MessageSquarePlus aria-hidden="true" className="size-4 max-md:size-5" />}
+            isDisabled={isResponding}
+            onClick={() => switchChat(null)}
+          />
+        </>,
+        headerActionsTarget,
+      )}
       {isHistoryOpen && (
         <AiChatHistory
           userId={userId}

@@ -18,13 +18,19 @@ service cloud.firestore {
     function isValidMedicine(data) {
       return data.keys().hasAll(['name', 'expiry', 'userId']) &&
              data.name is string && data.name.size() <= 200 &&
+             (!('composition' in data) || (data.composition is string && data.composition.size() <= 1000)) &&
              data.expiry is string && data.expiry.size() <= 20 &&
              data.userId == request.auth.uid &&
              (!('purpose' in data) || data.purpose is string) &&
              (!('aiDetails' in data) || data.aiDetails is string) &&
+             data.get('hasScanPhoto', false) is bool &&
              (!('dosageSchedule' in data) || data.dosageSchedule is list) &&
              (!('expiryBatches' in data) || data.expiryBatches is list) &&
              (!('reminderDaysBeforeExpiry' in data) || data.reminderDaysBeforeExpiry is number);
+    }
+
+    function scanPhotoPath(userId, medicineId) {
+      return /databases/$(database)/documents/users/$(userId)/medicineScanPhotos/$(medicineId);
     }
 
     match /medicines/{medicineId} {
@@ -32,16 +38,36 @@ service cloud.firestore {
       
       allow create: if isSignedIn() && 
                       isValidMedicine(request.resource.data) &&
-                      request.resource.data.createdAt == request.time;
+                      request.resource.data.createdAt == request.time &&
+                      (!request.resource.data.get('hasScanPhoto', false) ||
+                        existsAfter(scanPhotoPath(request.auth.uid, medicineId)));
       
       allow update: if isSignedIn() && 
                       isOwner(resource.data.userId) &&
                       isValidMedicine(request.resource.data) &&
                       request.resource.data.updatedAt == request.time &&
                       request.resource.data.userId == resource.data.userId &&
+                      request.resource.data.get('hasScanPhoto', false) == resource.data.get('hasScanPhoto', false) &&
                       request.resource.data.createdAt == resource.data.createdAt;
       
-      allow delete: if isSignedIn() && isOwner(resource.data.userId);
+      allow delete: if isOwner(resource.data.userId) &&
+        (!resource.data.get('hasScanPhoto', false) || !existsAfter(scanPhotoPath(request.auth.uid, medicineId)));
+    }
+
+    match /users/{userId}/medicineScanPhotos/{medicineId} {
+      function medicinePath() {
+        return /databases/$(database)/documents/medicines/$(medicineId);
+      }
+
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        request.resource.data.keys().hasOnly(['jpeg']) &&
+        request.resource.data.jpeg is bytes &&
+        request.resource.data.jpeg.size() > 0 &&
+        request.resource.data.jpeg.size() <= 921600 &&
+        getAfter(medicinePath()).data.userId == userId &&
+        getAfter(medicinePath()).data.hasScanPhoto == true;
+      allow delete: if isOwner(userId) && !existsAfter(medicinePath());
     }
 
     match /users/{userId}/aiChats/{chatId} {
