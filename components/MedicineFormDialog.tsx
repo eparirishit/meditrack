@@ -18,13 +18,9 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from '@astryxdesign/core/SegmentedControl';
-import { parseExpiryDate, type MedicineFormValues } from '@/lib/medicine-utils';
+import { isISODate, summarizeExpiryBatches, type MedicineFormValues } from '@/lib/medicine-utils';
 
-type ISODate = `${number}${number}${number}${number}-${number}${number}-${number}${number}`;
-
-function isISODate(value: string): value is ISODate {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) && parseExpiryDate(value) !== null;
-}
+type BatchDraft = { id: number; expiry: string; tablets: string };
 
 interface MedicineFormDialogProps {
   isOpen: boolean;
@@ -47,8 +43,34 @@ export default function MedicineFormDialog({
 }: MedicineFormDialogProps) {
   const formId = useId();
   const [values, setValues] = useState<MedicineFormValues>(initialValues);
+  const [batches, setBatches] = useState<BatchDraft[]>(() =>
+    initialValues.expiryBatches.map(({ expiry, tablets }, id) => ({ id, expiry, tablets: String(tablets) }))
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const expiryEntryError = useRef<DateInputEntryError | null>(null);
+  const batchEntryErrors = useRef(new Set<number>());
+  const nextBatchId = useRef(initialValues.expiryBatches.length);
+
+  const updateBatch = (id: number, change: Partial<Pick<BatchDraft, 'expiry' | 'tablets'>>) => {
+    setErrorMessage(null);
+    setBatches((previous) => previous.map((batch) => batch.id === id ? { ...batch, ...change } : batch));
+  };
+
+  const addBatch = () => {
+    setErrorMessage(null);
+    const next = { id: nextBatchId.current++, expiry: '', tablets: '' };
+    if (batches.length) {
+      setBatches([...batches, next]);
+      return;
+    }
+    const quantity = /^(\d+)(?:\s+tablets?)?$/i.exec(values.quantity.trim());
+    setBatches([{
+      id: nextBatchId.current++,
+      expiry: expiryEntryError.current ? '' : values.expiry,
+      tablets: quantity?.[1] ?? '',
+    }, next]);
+    expiryEntryError.current = null;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,8 +78,16 @@ export default function MedicineFormDialog({
       setErrorMessage('Please enter a medicine name.');
       return;
     }
-    if (expiryEntryError.current || !isISODate(values.expiry)) {
+    if (!batches.length && (expiryEntryError.current || !isISODate(values.expiry))) {
       setErrorMessage('Please select or enter a valid expiry date.');
+      return;
+    }
+    const batchSummary = batches.length ? summarizeExpiryBatches(batches.map(({ expiry, tablets }) => ({
+      expiry,
+      tablets: /^\d+$/.test(tablets.trim()) ? Number(tablets) : NaN,
+    }))) : null;
+    if (batches.length && (!batchSummary || batchEntryErrors.current.size)) {
+      setErrorMessage('Enter a valid expiry date and a whole number of tablets greater than zero for each batch.');
       return;
     }
     setErrorMessage(null);
@@ -69,6 +99,7 @@ export default function MedicineFormDialog({
         quantity: values.quantity.trim(),
         manufacturer: values.manufacturer.trim(),
         notes: values.notes.trim(),
+        ...batchSummary,
       });
     } catch (err) {
       setErrorMessage(
@@ -91,7 +122,7 @@ export default function MedicineFormDialog({
         header={
           <DialogHeader
             title={isEditing ? 'Edit Medicine' : 'Add Medicine'}
-            subtitle="Check the medicine name and expiry date against the packaging."
+            subtitle="Check the medicine name, expiry dates, and manufacturer against the packaging."
             onOpenChange={onOpenChange}
             endContentEdgeCompensation="inline"
             hasDivider
@@ -113,7 +144,7 @@ export default function MedicineFormDialog({
                       placeholder="e.g. Paracetamol 500 mg"
                       width="100%"
                     />
-                    <DateInput
+                    {!batches.length && <DateInput
                       label="Expiry Date"
                       isRequired
                       value={isISODate(values.expiry) ? values.expiry : undefined}
@@ -124,8 +155,74 @@ export default function MedicineFormDialog({
                         setValues((prev) => ({ ...prev, expiry: expiry || '' }))
                       }
                       width="100%"
-                    />
+                    />}
                   </Grid>
+                  {batches.length > 0 && (
+                    <VStack gap={3}>
+                      <Heading level={4}>Expiry batches</Heading>
+                      <Text type="supporting" color="secondary">Enter how many tablets expire on each date.</Text>
+                      {batches.map(({ id, expiry, tablets }, index) => (
+                        <VStack key={id} gap={1}>
+                          <Grid columns={{ minWidth: 180, max: 2 }} gap={3}>
+                            <DateInput
+                              label={`Batch ${index + 1} expiry date`}
+                              isRequired
+                              value={isISODate(expiry) ? expiry : undefined}
+                              onEntryErrorChange={(error) => {
+                                if (error) batchEntryErrors.current.add(id);
+                                else batchEntryErrors.current.delete(id);
+                              }}
+                              onChange={(value) => updateBatch(id, { expiry: value ?? '' })}
+                              width="100%"
+                            />
+                            <TextInput
+                              label={`Batch ${index + 1} tablets`}
+                              isRequired
+                              inputMode="numeric"
+                              value={tablets}
+                              onChange={(value) => updateBatch(id, { tablets: value })}
+                              width="100%"
+                            />
+                          </Grid>
+                          {batches.length > 1 && (
+                            <Button
+                              type="button"
+                              label={`Remove batch ${index + 1}`}
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setErrorMessage(null);
+                                batchEntryErrors.current.delete(id);
+                                setBatches((previous) => previous.filter((batch) => batch.id !== id));
+                              }}
+                            />
+                          )}
+                        </VStack>
+                      ))}
+                    </VStack>
+                  )}
+                  <HStack gap={2} wrap="wrap">
+                    <Button
+                      type="button"
+                      label={batches.length ? 'Add expiry batch' : 'Track multiple expiry dates'}
+                      variant="secondary"
+                      size="sm"
+                      onClick={addBatch}
+                    />
+                    {batches.length > 0 && !initialValues.expiryBatches.length && (
+                      <Button
+                        type="button"
+                        label="Use one expiry date"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setErrorMessage(null);
+                          batchEntryErrors.current.clear();
+                          setBatches([]);
+                        }}
+                      />
+                    )}
+                  </HStack>
                 </VStack>
 
                 <VStack gap={2} padding={3} className="rounded-lg bg-muted">
@@ -162,14 +259,14 @@ export default function MedicineFormDialog({
                     width="100%"
                   />
                   <Grid columns={{ minWidth: 180, max: 2 }} gap={3}>
-                    <TextInput
+                    {!batches.length && <TextInput
                       label="Quantity"
                       isOptional
                       value={values.quantity}
                       onChange={(quantity) => setValues((prev) => ({ ...prev, quantity }))}
                       placeholder="e.g. 24 tablets"
                       width="100%"
-                    />
+                    />}
                     <TextInput
                       label="Manufacturer"
                       isOptional

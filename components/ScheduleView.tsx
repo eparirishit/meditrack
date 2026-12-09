@@ -19,6 +19,7 @@ import {
   getDaysRemaining,
   getExpiryStatus,
   getLocalDay,
+  getMedicineExpiryEntries,
   getStatusDotVariant,
   getStatusLabel,
   type Medicine,
@@ -103,11 +104,13 @@ export default function ScheduleView({
 
   const expiryQueue = useMemo(() => {
     return medicines
-      .map((med) => ({ med, status: getExpiryStatus(med.expiry, med.reminderDaysBeforeExpiry, today) }))
+      .flatMap((med) => getMedicineExpiryEntries(med).map(({ expiry, quantity }) => ({
+        med, expiry, quantity, status: getExpiryStatus(expiry, med.reminderDaysBeforeExpiry, today),
+      })))
       .filter(({ status }) => status !== 'good')
       .sort((a, b) => {
-        const da = getDaysRemaining(a.med.expiry, today) ?? Infinity;
-        const db = getDaysRemaining(b.med.expiry, today) ?? Infinity;
+        const da = getDaysRemaining(a.expiry, today) ?? Infinity;
+        const db = getDaysRemaining(b.expiry, today) ?? Infinity;
         return da === db ? 0 : da - db;
       });
   }, [medicines, today]);
@@ -216,12 +219,13 @@ export default function ScheduleView({
           </Card>
         ) : (
           <List aria-labelledby={expiryHeadingId} edge="flush" hasDividers>
-            {expiryQueue.map(({ med, status }) => {
+            {expiryQueue.map(({ med, expiry, quantity, status }) => {
+              const key = `${med.id}:${expiry}`;
               const statusLabel = getStatusLabel(status);
               return (
                 <ListItem
-                  key={med.id}
-                  itemKey={med.id}
+                  key={key}
+                  itemKey={key}
                   label={<Text weight="medium" className="wrap-anywhere">{med.name}</Text>}
                   description={
                     <HStack as="span" gap={1.5} align="center" wrap="wrap">
@@ -231,14 +235,15 @@ export default function ScheduleView({
                         aria-hidden="true"
                       />
                       <Text type="supporting" color="secondary">
-                        {status === 'expired' ? formatRelativeExpiry(med.expiry, today) : statusLabel}
+                        {status === 'expired' ? formatRelativeExpiry(expiry, today) : statusLabel}
                       </Text>
                       {status !== 'unknown' && (
                         <Text type="supporting" color="secondary" hasTabularNumbers>
-                          {formatExpiryDate(med.expiry)}
-                          {status === 'soon' && ` · ${formatRelativeExpiry(med.expiry, today)}`}
+                          {formatExpiryDate(expiry)}
+                          {status === 'soon' && ` · ${formatRelativeExpiry(expiry, today)}`}
                         </Text>
                       )}
+                      {quantity && <Text type="supporting" hasTabularNumbers>{quantity}</Text>}
                     </HStack>
                   }
                   endContent={<ChevronRight aria-hidden="true" className="size-4 text-secondary" />}

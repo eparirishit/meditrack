@@ -23,6 +23,7 @@ service cloud.firestore {
              (!('purpose' in data) || data.purpose is string) &&
              (!('aiDetails' in data) || data.aiDetails is string) &&
              (!('dosageSchedule' in data) || data.dosageSchedule is list) &&
+             (!('expiryBatches' in data) || data.expiryBatches is list) &&
              (!('reminderDaysBeforeExpiry' in data) || data.reminderDaysBeforeExpiry is number);
     }
 

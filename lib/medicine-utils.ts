@@ -12,6 +12,7 @@ export interface Medicine {
   expiry: string;
   purpose: string;
   quantity?: string;
+  expiryBatches?: ExpiryBatch[];
   manufacturer?: string;
   notes?: string;
   aiDetails?: string;
@@ -27,9 +28,50 @@ export interface MedicineFormValues {
   expiry: string;
   purpose: string;
   quantity: string;
+  expiryBatches: ExpiryBatch[];
   manufacturer: string;
   notes: string;
   reminderDaysBeforeExpiry: number;
+}
+
+export interface ExpiryBatch {
+  expiry: string;
+  tablets: number;
+}
+
+function tabletQuantity(tablets: number): string {
+  return `${tablets} ${tablets === 1 ? 'tablet' : 'tablets'}`;
+}
+
+export function isISODate(value: string): value is `${number}${number}${number}${number}-${number}${number}-${number}${number}` {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && parseExpiryDate(value) !== null;
+}
+
+export function summarizeExpiryBatches(batches: ExpiryBatch[]) {
+  const counts = new Map<string, number>();
+  let total = 0;
+  for (const batch of batches) {
+    if (!batch || typeof batch.expiry !== 'string' || !isISODate(batch.expiry) ||
+        !Number.isSafeInteger(batch.tablets) || batch.tablets < 1) return null;
+    total += batch.tablets;
+    counts.set(batch.expiry, (counts.get(batch.expiry) ?? 0) + batch.tablets);
+  }
+  if (!total || !Number.isSafeInteger(total)) return null;
+  const expiryBatches = Array.from(counts.keys()).sort().map((expiry) => ({
+    expiry,
+    tablets: counts.get(expiry)!,
+  }));
+  return { expiry: expiryBatches[0].expiry, quantity: tabletQuantity(total), expiryBatches };
+}
+
+export function getMedicineExpiryEntries(medicine: Pick<Medicine, 'expiry' | 'quantity' | 'expiryBatches'>) {
+  if (Array.isArray(medicine.expiryBatches) && medicine.expiryBatches.length) {
+    const summary = summarizeExpiryBatches(medicine.expiryBatches);
+    if (summary) {
+      return summary.expiryBatches.map(({ expiry, tablets }) => ({ expiry, quantity: tabletQuantity(tablets) }));
+    }
+  }
+  return [{ expiry: medicine.expiry, quantity: medicine.quantity }];
 }
 
 export type ExpiryStatus = 'expired' | 'soon' | 'good' | 'unknown';

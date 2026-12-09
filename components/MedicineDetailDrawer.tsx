@@ -40,6 +40,7 @@ import {
   formatExpiryDate,
   formatRelativeExpiry,
   getExpiryStatus,
+  getMedicineExpiryEntries,
   getStatusDotVariant,
   getStatusLabel,
   LEGACY_EXPIRY_REMINDER_DAYS,
@@ -97,6 +98,8 @@ export default function MedicineDetailDrawer({
     currentMed.reminderDaysBeforeExpiry,
     today
   );
+  const expiryEntries = getMedicineExpiryEntries(currentMed);
+  const hasBatches = Array.isArray(currentMed.expiryBatches) && currentMed.expiryBatches.length > 0;
   const schedule = [...(currentMed.dosageSchedule ?? [])].sort();
   const reminderDays = currentMed.reminderDaysBeforeExpiry ?? LEGACY_EXPIRY_REMINDER_DAYS;
   const reportSkeleton = (
@@ -172,7 +175,7 @@ export default function MedicineDetailDrawer({
                 variant={getStatusDotVariant(status)}
                 label={getStatusLabel(status)}
               />
-              <Text weight="semibold">{getStatusLabel(status)}</Text>
+                <Text weight="semibold">{expiryEntries.length > 1 && 'Earliest expiry · '}{getStatusLabel(status)}</Text>
               {status !== 'unknown' && (
                 <Text color="secondary" hasTabularNumbers>
                   · {formatRelativeExpiry(currentMed.expiry, today)}
@@ -211,7 +214,7 @@ export default function MedicineDetailDrawer({
             <VStack gap={4}>
               <MetadataList columns={2} label={{ position: 'top' }}>
                 <MetadataListItem
-                  label="Expiry Date"
+                  label={expiryEntries.length > 1 ? 'Earliest expiry' : 'Expiry Date'}
                   icon={<Calendar className="w-4 h-4 text-secondary" />}
                 >
                   <Text hasTabularNumbers>
@@ -240,6 +243,26 @@ export default function MedicineDetailDrawer({
                   <Text hasTabularNumbers>{reminderDays} days before expiry</Text>
                 </MetadataListItem>
               </MetadataList>
+
+              {hasBatches && (
+                <VStack gap={2}>
+                  <Heading level={4}>Expiry batches</Heading>
+                  <List density="compact" edge="flush" hasDividers aria-label="Expiry batches">
+                    {expiryEntries.map(({ expiry, quantity }) => {
+                      const batchStatus = getExpiryStatus(expiry, reminderDays, today);
+                      return (
+                        <ListItem
+                          key={expiry}
+                          label={formatExpiryDate(expiry)}
+                          description={<Text type="supporting" color="secondary">{formatRelativeExpiry(expiry, today)}</Text>}
+                          startContent={<StatusDot variant={getStatusDotVariant(batchStatus)} label={getStatusLabel(batchStatus)} />}
+                          endContent={<Text hasTabularNumbers>{quantity}</Text>}
+                        />
+                      );
+                    })}
+                  </List>
+                </VStack>
+              )}
 
               {currentMed.notes && (
                 <Card variant="muted" padding={3}>

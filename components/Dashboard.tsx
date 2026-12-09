@@ -38,6 +38,8 @@ import { firestoreFailure } from '@/lib/firebase-errors';
 import { getMedicineDetails, type ScannedMedicineResult } from '@/lib/medicine-ai';
 import {
   getExpiryStatus,
+  getMedicineExpiryEntries,
+  summarizeExpiryBatches,
   LEGACY_EXPIRY_REMINDER_DAYS,
   type Medicine,
   type MedicineFormValues,
@@ -94,6 +96,7 @@ const EMPTY_FORM_VALUES: MedicineFormValues = {
   expiry: '',
   purpose: '',
   quantity: '',
+  expiryBatches: [],
   manufacturer: '',
   notes: '',
   reminderDaysBeforeExpiry: 7,
@@ -237,6 +240,7 @@ export default function Dashboard() {
       expiry: med.expiry || '',
       purpose: med.purpose || '',
       quantity: med.quantity || '',
+      expiryBatches: Array.isArray(med.expiryBatches) ? summarizeExpiryBatches(med.expiryBatches)?.expiryBatches ?? [] : [],
       manufacturer: med.manufacturer || '',
       notes: med.notes || '',
       reminderDaysBeforeExpiry: med.reminderDaysBeforeExpiry ?? LEGACY_EXPIRY_REMINDER_DAYS,
@@ -257,14 +261,20 @@ export default function Dashboard() {
     try {
       if (editingMed) {
         const ref = doc(db, 'medicines', editingMed.id);
-        await runTransaction(db, async (transaction) => {
+        const saved = await runTransaction(db, async (transaction) => {
           const current = await transaction.get(ref);
+          const currentMedicine = current.data() as Medicine | undefined;
+          if (!currentMedicine || JSON.stringify(getMedicineExpiryEntries(currentMedicine)) !== JSON.stringify(getMedicineExpiryEntries(editingMed))) {
+            return false;
+          }
           transaction.update(ref, {
             ...values,
             ...(current.get('name') !== values.name ? { aiDetails: '' } : {}),
             updatedAt: serverTimestamp(),
           });
+          return true;
         });
+        if (!saved) throw new StockChangedError();
       } else {
         await addDoc(collection(db, 'medicines'), {
           ...values,
@@ -277,6 +287,7 @@ export default function Dashboard() {
       setIsFormOpen(false);
       setEditingMed(null);
     } catch (error) {
+      if (error instanceof StockChangedError) throw error;
       throw firestoreFailure(error, 'save');
     } finally {
       setIsFormSubmitting(false);
@@ -579,8 +590,8 @@ export default function Dashboard() {
                     <Banner
                       status={expiryAlert === 'expired' ? 'error' : 'warning'}
                       title={expiryAlert === 'expired'
-                        ? `${expiryAlertCount} ${expiryAlertCount === 1 ? 'medicine has' : 'medicines have'} expired`
-                        : `${expiryAlertCount} ${expiryAlertCount === 1 ? 'medicine is' : 'medicines are'} expiring soon`}
+                        ? `${expiryAlertCount} ${expiryAlertCount === 1 ? 'medicine has' : 'medicines have'} expired stock`
+                        : `${expiryAlertCount} ${expiryAlertCount === 1 ? 'medicine has' : 'medicines have'} stock expiring soon`}
                       isDismissable
                       dismissLabel="Dismiss expiry notification"
                       onDismiss={() => setDismissedExpiryAlert(expiryAlertKey)}
@@ -817,4 +828,10 @@ export default function Dashboard() {
       )}
     </>
   );
+}
+
+class StockChangedError extends Error {
+  constructor() {
+    super('Stock changed since you opened this form. Close it and reopen the medicine to see the latest quantities and dates.');
+  }
 }

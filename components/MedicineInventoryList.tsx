@@ -61,7 +61,9 @@ export default function MedicineInventoryList({
           const hasExpiry = status !== 'unknown';
           const statusLabel = getStatusLabel(status);
           const relativeExpiry = hasExpiry ? formatRelativeExpiry(medicine.expiry, today) : '';
-          const expiryNote = status === 'expired'
+          const dateCount = Array.isArray(medicine.expiryBatches) ? medicine.expiryBatches.length : 0;
+          const hasMultipleDates = dateCount > 1;
+          const expiryNote = hasMultipleDates ? `${dateCount} expiry dates · ${relativeExpiry}` : status === 'expired'
             ? relativeExpiry
             : [statusLabel, relativeExpiry].filter(Boolean).join(' · ');
           const doseCount = medicine.dosageSchedule?.length ?? 0;
@@ -96,7 +98,7 @@ export default function MedicineInventoryList({
                   <VStack as="span" gap={0} className="col-span-5 col-start-7 row-start-2 min-w-0 @xl:col-span-3 @xl:col-start-9 @xl:row-start-1">
                     {hasExpiry && (
                       <Text type="supporting" color="primary" weight="semibold" hasTabularNumbers>
-                        {formatExpiryDate(medicine.expiry)}
+                        {hasMultipleDates && 'Earliest '}{formatExpiryDate(medicine.expiry)}
                       </Text>
                     )}
                     <HStack as="span" gap={1.5} align="center">
