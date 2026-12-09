@@ -34,8 +34,8 @@ export default function AuthPage() {
   }
 
   return (
-    <VStack as="main" minHeight="100dvh" className="bg-surface px-6 pb-6 sm:px-10 lg:flex-row lg:gap-6 lg:p-5">
-      <VStack className="min-w-0 py-5 lg:basis-5/12 lg:px-10 lg:py-4">
+    <VStack as="main" minHeight="100dvh" className="bg-surface px-6 pb-6 sm:px-10 lg:flex-row lg:justify-center lg:gap-6 lg:p-5">
+      <VStack className="min-w-0 py-5 lg:basis-1/2 lg:px-10 lg:py-4">
         <VStack width="100%" className="mx-auto max-w-sm flex-1">
           <HStack as="header" align="center" justify="between" gap={4}>
             <HStack align="center" gap={2}>
@@ -97,9 +97,9 @@ export default function AuthPage() {
       <VStack
         as="aside"
         aria-labelledby="cabinet-title"
-        className="mx-auto w-full max-w-xl min-w-0 overflow-hidden rounded-lg bg-muted lg:mx-0 lg:max-w-none lg:flex-1"
+        className="mx-auto w-full max-w-xl min-w-0 overflow-hidden rounded-lg bg-muted lg:mx-0 lg:max-w-3xl lg:flex-1 lg:self-center"
       >
-        <Center className="relative aspect-3/2 overflow-hidden lg:aspect-auto lg:min-h-80 lg:flex-1">
+        <Center className="relative aspect-video overflow-hidden lg:aspect-3/2 lg:max-h-96">
           <Image
             src={cabinetPhoto}
             alt=""
@@ -110,11 +110,11 @@ export default function AuthPage() {
           />
         </Center>
 
-        <VStack gap={4} padding={5} className="sm:p-8 xl:p-10">
+        <VStack gap={4} padding={4} className="sm:p-6 xl:p-8">
           <Heading id="cabinet-title" level={2} type="display-3" textWrap="balance" className="tracking-tight">
             Your household medicine cabinet
           </Heading>
-          <HStack as="ul" role="list" paddingBlockStart={5} className="flex-col divide-y divide-border-strong border-t border-border-strong sm:flex-row sm:divide-x sm:divide-y-0">
+          <HStack as="ul" role="list" paddingBlockStart={3} className="flex-col divide-y divide-border-strong border-t border-border-strong sm:flex-row sm:divide-x sm:divide-y-0">
             {cabinetFeatures.map(({ icon: Icon, title, description }) => (
               <VStack
                 key={title}

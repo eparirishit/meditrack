@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { CabinetContextItem } from "@/lib/medicine-ai";
+import { readChatContext } from "@/lib/ai-chat";
 import { getFirebaseUserId } from "../firebase-session";
 import { generateText } from "../provider";
 import { checkAiQuota } from "../quota-response";
@@ -16,7 +17,7 @@ export async function POST(req: NextRequest) {
     if ("status" in input) {
       return NextResponse.json({ error: input.error }, { status: input.status });
     }
-    const { query, mode = "report", cabinet } = input.body;
+    const { query, mode = "report", cabinet, history } = input.body;
 
     if (!query || typeof query !== "string" || !query.trim()) {
       return NextResponse.json(
@@ -55,6 +56,7 @@ End with a brief one-line reminder to consult a licensed pharmacist or physician
 
     const text = await generateText({
       prompt,
+      history: mode === "chat" ? readChatContext(history) : undefined,
       instructions:
         mode === "chat"
           ? "You are a concise, evidence-grounded medication reference assistant inside a personal medicine cabinet tracker. Answer clearly in structured Markdown, highlight safety considerations and drug interactions when relevant, and include a brief note to verify medical decisions with a pharmacist or doctor."

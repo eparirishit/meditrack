@@ -191,6 +191,8 @@ export default function MedicineDetailDrawer({
           </HStack>
 
           <TabList
+            aria-label="Medicine detail sections"
+            className="max-sm:[&_.astryx-tab]:min-h-11"
             value={activeTab}
             onChange={(val) =>
               setActiveTab(val as 'overview' | 'schedule' | 'report')
@@ -411,7 +413,7 @@ export default function MedicineDetailDrawer({
                   onChange={(val) => void onChangeReminder(currentMed.id, Number(val))}
                 >
                   {REMINDER_DAYS.map((d) => (
-                    <SegmentedControlItem key={d} value={d} label={`${d}d`} />
+                    <SegmentedControlItem key={d} value={d} label={`${d}d`} className="max-sm:min-h-11" />
                   ))}
                 </SegmentedControl>
               </VStack>

@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { Sparkles } from 'lucide-react';
+import { History, Plus, Sparkles } from 'lucide-react';
 import {
   ChatLayout,
   ChatMessageList,
@@ -15,15 +15,13 @@ import { VStack, HStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { buildChatContext } from '@/lib/ai-chat';
+import { saveChatAnswer, saveChatQuestion, type SavedChat } from '@/lib/ai-chat-store';
 import { getMedicineDetails } from '@/lib/medicine-ai';
 import type { Medicine } from '@/lib/medicine-utils';
 import AiUsagePanel from './AiUsagePanel';
-
-interface ChatTurn {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-}
+import AiChatHistory from './AiChatHistory';
 
 interface AiAssistantViewProps {
   medicines: Medicine[];
@@ -39,42 +37,68 @@ const STARTER_PROMPTS = [
 ];
 
 export default function AiAssistantView({ medicines, userId }: AiAssistantViewProps) {
-  const [messages, setMessages] = useState<ChatTurn[]>([]);
+  const [chat, setChat] = useState<SavedChat | null>(null);
   const [input, setInput] = useState('');
   const [isResponding, setIsResponding] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [unsavedReply, setUnsavedReply] = useState<{ chatId: string; exchangeId: string; answer: string } | null>(null);
+
+  const messages = chat?.exchanges.flatMap(({ id, question, answer }) => [
+    { id: `${id}-q`, role: 'user' as const, content: question },
+    ...(answer ? [{ id: `${id}-a`, role: 'assistant' as const, content: answer }] : []),
+  ]) ?? [];
+
+  function switchChat(next: SavedChat | null) {
+    setChat(next);
+    setInput('');
+    setErrorMessage(null);
+    setUnsavedReply(null);
+  }
+
+  async function persistReply(reply: NonNullable<typeof unsavedReply>) {
+    try {
+      setChat(await saveChatAnswer(userId, reply.chatId, reply.exchangeId, reply.answer));
+      setUnsavedReply(null);
+    } catch {
+      setUnsavedReply(reply);
+    }
+  }
 
   const sendPrompt = async (promptText: string, includeCabinet = false) => {
     const trimmed = promptText.trim();
-    if (!trimmed || isResponding) return;
+    if (!trimmed || isResponding || unsavedReply) return;
+    if (trimmed.length > 4000) {
+      setErrorMessage('Keep your question to 4,000 characters or fewer.');
+      // ChatComposer clears the input immediately after invoking onSubmit.
+      queueMicrotask(() => setInput(promptText));
+      return;
+    }
 
     setErrorMessage(null);
     setInput('');
-    const userTurn: ChatTurn = {
-      id: `user-${Date.now()}`,
-      role: 'user',
-      content: trimmed,
-    };
-    setMessages((prev) => [...prev, userTurn]);
+    const exchange = { id: crypto.randomUUID(), question: trimmed, answer: '' };
     setIsResponding(true);
 
     try {
+      const saved = await saveChatQuestion(userId, chat?.id, exchange).catch((error: unknown) => {
+        setInput(trimmed);
+        if (error instanceof Error && error.name === 'FirebaseError') throw new Error('Could not save your question. Try again.');
+        throw error;
+      });
+      setChat(saved);
+
       const reply = await getMedicineDetails(trimmed, userId, {
         mode: 'chat',
+        history: buildChatContext(saved.exchanges.slice(0, -1)),
         cabinet: includeCabinet ? medicines.slice(0, 25).map((m) => ({
           name: m.name,
           purpose: m.purpose,
           expiry: m.expiry,
         })) : undefined,
       });
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `assistant-${Date.now()}`,
-          role: 'assistant',
-          content: reply,
-        },
-      ]);
+      setChat({ ...saved, exchanges: [...saved.exchanges.slice(0, -1), { ...exchange, answer: reply }] });
+      await persistReply({ chatId: saved.id, exchangeId: exchange.id, answer: reply });
     } catch (err) {
       setErrorMessage(
         err instanceof Error
@@ -89,6 +113,52 @@ export default function AiAssistantView({ medicines, userId }: AiAssistantViewPr
   return (
     <VStack width="100%" height="100%" gap={2}>
       <AiUsagePanel key={userId} userId={userId} />
+      <HStack align="center" justify="end" gap={2} wrap="wrap">
+        <Button
+          label="History"
+          variant="ghost"
+          size="sm"
+          className="max-sm:min-h-11"
+          icon={<History aria-hidden="true" className="size-4" />}
+          isDisabled={isResponding}
+          onClick={() => setIsHistoryOpen(true)}
+        />
+        <Button
+          label="New Chat"
+          variant="secondary"
+          size="sm"
+          className="max-sm:min-h-11"
+          icon={<Plus aria-hidden="true" className="size-4" />}
+          isDisabled={isResponding}
+          onClick={() => switchChat(null)}
+        />
+      </HStack>
+      {isHistoryOpen && (
+        <AiChatHistory
+          userId={userId}
+          activeChatId={chat?.id}
+          onClose={() => setIsHistoryOpen(false)}
+          onOpenChat={(next) => {
+            switchChat(next);
+            setIsHistoryOpen(false);
+          }}
+          onDeleteChat={(id) => {
+            if (id === chat?.id) switchChat(null);
+          }}
+        />
+      )}
+      {unsavedReply && (
+        <Banner status="error" title="The reply hasn’t been saved to history." description={
+          <Button label="Retry saving" size="sm" variant="secondary" isLoading={isResponding} onClick={async () => {
+            setIsResponding(true);
+            try {
+              await persistReply(unsavedReply);
+            } finally {
+              setIsResponding(false);
+            }
+          }} />
+        } />
+      )}
       {errorMessage && (
         <VStack paddingBlockEnd={3}>
           <Banner
@@ -108,11 +178,13 @@ export default function AiAssistantView({ medicines, userId }: AiAssistantViewPr
             onChange={setInput}
             onSubmit={(prompt) => void sendPrompt(prompt)}
             placeholder="Ask about uses, dosage, interactions, or storage..."
-            isDisabled={isResponding}
+            isDisabled={isResponding || Boolean(unsavedReply)}
           />
         }
       >
-        {messages.length === 0 ? (
+        {messages.length === 0 && isResponding ? (
+          <Text role="status" color="secondary" className="p-3">Saving your question…</Text>
+        ) : messages.length === 0 ? (
           <VStack
             gap={4}
             align="center"
@@ -125,7 +197,7 @@ export default function AiAssistantView({ medicines, userId }: AiAssistantViewPr
             <EmptyState
               isCompact
               title="Medication Reference Assistant"
-              description="Ask about side effects, timing, storage, or precautions across the medicines in your cabinet."
+              description="Ask about side effects, timing, storage, or precautions. Chats are saved to your account."
               icon={<Sparkles className="w-6 h-6 text-accent" />}
             />
             <HStack gap={2} wrap="wrap" justify="center" width="100%">

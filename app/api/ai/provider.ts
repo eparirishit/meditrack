@@ -1,8 +1,11 @@
+import type { ChatContextMessage } from "@/lib/ai-chat";
+
 type GenerationRequest = {
   prompt: string;
   instructions?: string;
   image?: string;
   output?: { name: string; schema: object };
+  history?: ChatContextMessage[];
 };
 
 export async function generateText({
@@ -10,6 +13,7 @@ export async function generateText({
   instructions,
   image,
   output,
+  history = [],
 }: GenerationRequest): Promise<string> {
   const baseUrl = process.env.AI_BASE_URL?.trim();
   const apiKey = process.env.AI_API_KEY?.trim() || (!baseUrl && process.env.OPENAI_API_KEY?.trim());
@@ -35,6 +39,7 @@ export async function generateText({
       max_completion_tokens: 2000,
       messages: [
         ...(instructions ? [{ role: "system", content: instructions }] : []),
+        ...history,
         {
           role: "user",
           content: image

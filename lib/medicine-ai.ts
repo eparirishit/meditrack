@@ -1,5 +1,6 @@
 import { auth } from './firebase';
 import type { AiUsage } from '@/app/api/ai/allowance';
+import type { ChatContextMessage } from './ai-chat';
 
 export const AI_USAGE_CHANGED = 'meditrack-ai-usage-changed';
 
@@ -69,12 +70,14 @@ export async function getMedicineDetails(
   options?: {
     mode?: 'report' | 'chat';
     cabinet?: CabinetContextItem[];
+    history?: ChatContextMessage[];
   }
 ): Promise<string> {
   const res = await requestMedicineAi('/api/ai/details', userId, {
     query,
     mode: options?.mode ?? 'report',
     cabinet: options?.cabinet,
+    history: options?.history,
   });
 
   const data = await res.json();

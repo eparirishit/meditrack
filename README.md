@@ -30,6 +30,12 @@ The Worker allows 30 AI requests per account per local day and up to 8 in a roll
 
 `firebase.json` targets the named database used by the app. The rules scope each medicine to its owner. The index supports the cabinet's owner filter and expiry sort.
 
+AI Assistant saves signed-in conversations in Firestore under the account that created them. Chats stay there until deleted from History, which removes the saved title and transcript together. For follow-up answers, the AI provider receives up to four prior answered exchanges from the open chat, with each prior message capped at 1,000 characters. New Chat starts with no prior context.
+
+Publish the updated Firestore rules and indexes to the configured database before releasing chat history. The Worker deployment workflow deploys the app only, and AI Assistant saves each question before sending it to the provider.
+
+To verify chat isolation, start the Firestore emulator for `demo-meditrack` with `firestore.rules` loaded in the default database. Run `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node --test tests/ai-chat-firestore.test.mjs` against that emulator.
+
 Use `npx firebase firestore:indexes --project <project-id> --database <database-id>` to inspect deployed indexes. In Firebase Console, select the same database under Firestore and compare its Rules tab with `firestore.rules`. Wait for the index to finish building before relying on the cabinet query.
 
 Dose completion is stored on the current browser. Tabs share completion for the same account and local calendar day.
