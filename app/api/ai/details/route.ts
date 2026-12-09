@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
     if (query.length > 4000 || (mode !== "report" && mode !== "chat")) {
       return NextResponse.json({ error: "Invalid question length or mode." }, { status: 400 });
     }
-    const denied = await checkAiQuota(userId);
+    const denied = await checkAiQuota(userId, mode === 'chat' ? 'questions' : 'reports', req);
     if (denied) return denied;
 
     const cabinetContext =

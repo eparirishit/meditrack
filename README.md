@@ -24,7 +24,7 @@ The scanner accepts JPEG, PNG, WebP, and non-animated GIF uploads up to 8 MB. It
 
 MediTrack sends `store: false` to the provider. OpenAI's default API abuse-monitoring logs may retain content for up to 30 days, subject to the exceptions in its policy. Check the configured project's retention controls before submitting personal information. [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data)
 
-The Worker allows 10 AI requests per account per UTC day, 100 across the app per UTC day, and 1,000 across the app per UTC calendar month. Scans, reports, and questions share the limits, and an admitted provider attempt counts even if it fails. The Worker persists its quotas. A standalone Next.js process uses in-memory quotas. Provider billing controls govern dollar-denominated limits.
+The Worker allows 30 AI requests per account per local day and up to 8 in a rolling minute. The daily allowance resets at midnight in the account’s detected time zone. An active allowance keeps its time zone across devices. Across the app, the Worker allows 100 requests per UTC day and 1,000 per UTC calendar month. Scans, reports, and questions share the limits, and an admitted provider attempt counts even if it fails. The Worker persists its quotas. A standalone Next.js process uses in-memory quotas. Provider billing controls govern dollar-denominated limits.
 
 ## Firestore
 

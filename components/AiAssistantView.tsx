@@ -17,6 +17,7 @@ import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { Banner } from '@astryxdesign/core/Banner';
 import { getMedicineDetails } from '@/lib/medicine-ai';
 import type { Medicine } from '@/lib/medicine-utils';
+import AiUsagePanel from './AiUsagePanel';
 
 interface ChatTurn {
   id: string;
@@ -86,7 +87,8 @@ export default function AiAssistantView({ medicines, userId }: AiAssistantViewPr
   };
 
   return (
-    <VStack width="100%" height="100%">
+    <VStack width="100%" height="100%" gap={2}>
+      <AiUsagePanel key={userId} userId={userId} />
       {errorMessage && (
         <VStack paddingBlockEnd={3}>
           <Banner
@@ -152,9 +154,9 @@ export default function AiAssistantView({ medicines, userId }: AiAssistantViewPr
               >
                 <ChatMessageBubble variant="filled">
                   {turn.role === 'assistant' ? (
-                    <div className="prose prose-sm max-w-none text-primary prose-headings:text-primary prose-strong:text-primary prose-li:text-primary prose-p:text-primary">
+                    <VStack className="prose prose-sm max-w-none text-primary prose-headings:text-primary prose-strong:text-primary prose-li:text-primary prose-p:text-primary">
                       <ReactMarkdown disallowedElements={['img']}>{turn.content}</ReactMarkdown>
-                    </div>
+                    </VStack>
                   ) : (
                     turn.content
                   )}

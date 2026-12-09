@@ -1,4 +1,7 @@
 import { auth } from './firebase';
+import type { AiUsage } from '@/app/api/ai/allowance';
+
+export const AI_USAGE_CHANGED = 'meditrack-ai-usage-changed';
 
 export interface ScannedMedicineResult {
   name: string;
@@ -14,27 +17,37 @@ export interface CabinetContextItem {
   expiry?: string;
 }
 
-async function postMedicineAi(path: string, body: object, userId: string) {
+async function requestMedicineAi(path: string, userId: string, body?: object, signal?: AbortSignal) {
   const user = auth.currentUser;
   if (user?.uid !== userId) throw new Error('Your account changed. Please try again.');
   const token = await user.getIdToken();
   if (auth.currentUser !== user) throw new Error('Your account changed. Please try again.');
 
-  return fetch(path, {
-    method: 'POST',
+  const response = await fetch(path, {
+    method: body ? 'POST' : 'GET',
     headers: {
       Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
+      'X-Meditrack-Time-Zone': Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ...(body && { 'Content-Type': 'application/json' }),
     },
-    body: JSON.stringify(body),
+    body: body && JSON.stringify(body),
+    signal,
   });
+  if (body) window.dispatchEvent(new Event(AI_USAGE_CHANGED));
+  return response;
+}
+
+export async function getAiUsage(userId: string, signal: AbortSignal): Promise<AiUsage> {
+  const response = await requestMedicineAi('/api/ai/usage', userId, undefined, signal);
+  if (!response.ok) throw new Error('Could not load AI usage.');
+  return response.json();
 }
 
 export async function scanMedicine(
   imageBase64: string,
   userId: string
 ): Promise<ScannedMedicineResult> {
-  const res = await postMedicineAi('/api/ai/scan', { imageBase64 }, userId);
+  const res = await requestMedicineAi('/api/ai/scan', userId, { imageBase64 });
 
   const data = await res.json();
   if (!res.ok) {
@@ -58,11 +71,11 @@ export async function getMedicineDetails(
     cabinet?: CabinetContextItem[];
   }
 ): Promise<string> {
-  const res = await postMedicineAi('/api/ai/details', {
+  const res = await requestMedicineAi('/api/ai/details', userId, {
     query,
     mode: options?.mode ?? 'report',
     cabinet: options?.cabinet,
-  }, userId);
+  });
 
   const data = await res.json();
   if (!res.ok) {

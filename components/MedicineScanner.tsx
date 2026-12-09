@@ -276,8 +276,8 @@ export default function MedicineScanner({
                   <Heading level={3}>{capturedImage ? 'Review your photo' : 'What to include'}</Heading>
                   <Text type="supporting">
                     {capturedImage
-                      ? 'Check that the medicine name and expiry date are readable.'
-                      : 'Keep the medicine name and expiry date in the frame. Avoid glare on the label.'}
+                      ? 'Check that the product name, expiry label and date, and manufacturer are readable.'
+                      : 'Get close enough to read the product name, expiry label and date, and manufacturer. Avoid glare.'}
                   </Text>
                   <Text type="supporting" color="secondary">
                     Extract Details sends the photo to the AI provider.
