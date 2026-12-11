@@ -95,7 +95,15 @@ export default function MedicineInventoryList({
               itemKey={medicine.id}
               isSelected={selectedId === medicine.id}
               label={isCompact ? (
-                <HStack as="span" align="center" justify="between" gap={2} paddingInline={4} className="min-h-11">
+                <HStack
+                  as="span"
+                  align="center"
+                  justify="between"
+                  gap={2}
+                  paddingInline={4}
+                  paddingBlock={3}
+                  className="min-h-16"
+                >
                   <VStack as="span" gap={0.5} className="min-w-0">
                     <Text weight="bold" className="wrap-anywhere">{medicine.name}</Text>
                     <HStack as="span" gap={1.5} align="center">
