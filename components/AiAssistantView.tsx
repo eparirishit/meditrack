@@ -2,7 +2,6 @@
 
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import ReactMarkdown from 'react-markdown';
 import { History, MessageSquarePlus, Sparkles } from 'lucide-react';
 import {
   ChatLayout,
@@ -12,6 +11,7 @@ import {
   ChatComposer,
 } from '@astryxdesign/core/Chat';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { Markdown } from '@astryxdesign/core/Markdown';
 import { VStack, HStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { Skeleton } from '@astryxdesign/core/Skeleton';
@@ -38,6 +38,9 @@ const STARTER_PROMPTS = [
   CABINET_PROMPT,
   'How should unused or expired antibiotics be disposed of?',
 ];
+
+// Assistant-generated images must not trigger requests to remote hosts.
+const CHAT_MARKDOWN_COMPONENTS = { image: () => null };
 
 export default function AiAssistantView({ medicines, userId, isMobile, headerActionsTarget }: AiAssistantViewProps) {
   const [chat, setChat] = useState<SavedChat | null>(null);
@@ -235,11 +238,14 @@ export default function AiAssistantView({ medicines, userId, isMobile, headerAct
                 sender={turn.role}
                 name={turn.role === 'user' ? 'You' : 'MediTrack Reference'}
               >
-                <ChatMessageBubble variant="filled">
+                <ChatMessageBubble
+                  variant={turn.role === 'assistant' ? 'ghost' : 'filled'}
+                  width={turn.role === 'assistant' ? '100%' : undefined}
+                >
                   {turn.role === 'assistant' ? (
-                    <VStack className="prose prose-sm max-w-none text-primary prose-headings:text-primary prose-strong:text-primary prose-li:text-primary prose-p:text-primary">
-                      <ReactMarkdown disallowedElements={['img']}>{turn.content}</ReactMarkdown>
-                    </VStack>
+                    <Markdown density="compact" headingLevelStart={3} components={CHAT_MARKDOWN_COMPONENTS} className="min-w-0 wrap-anywhere">
+                      {turn.content}
+                    </Markdown>
                   ) : (
                     turn.content
                   )}
@@ -249,7 +255,7 @@ export default function AiAssistantView({ medicines, userId, isMobile, headerAct
 
             {isResponding && (
               <ChatMessage sender="assistant" name="MediTrack Reference">
-                <ChatMessageBubble variant="filled">
+                <ChatMessageBubble variant="ghost" width="100%">
                   <Text role="status" className="sr-only">Checking medication reference</Text>
                   <VStack gap={2} aria-busy="true" className="w-44 max-w-full sm:w-56">
                     <Skeleton height="var(--spacing-3)" />

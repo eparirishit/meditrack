@@ -409,7 +409,7 @@ export default function Dashboard() {
     }, photo);
   };
 
-  const headerGap = isMobile && activeNav !== 'schedule' ? 1 : 2;
+  const headerGap = isMobile ? 1 : 2;
   const pageTitle =
     activeNav === 'cabinet'
       ? 'Medicine Cabinet'
@@ -558,7 +558,7 @@ export default function Dashboard() {
                   <Heading
                     level={2}
                     wordBreak="break-word"
-                    className={`min-w-0 ${activeNav === 'schedule' ? 'max-md:text-lg' : 'max-md:text-base'}`}
+                    className="min-w-0 max-md:text-base"
                   >
                     {pageTitle}
                   </Heading>
@@ -634,7 +634,7 @@ export default function Dashboard() {
           }
           content={
             <LayoutContent
-              padding={activeNav === 'ai' ? 2 : isMobile && activeNav === 'cabinet' ? 3 : 5}
+              padding={activeNav === 'ai' ? 2 : isMobile ? 3 : 5}
               role="main"
             >
               {activeNav === 'cabinet' && (
@@ -801,6 +801,7 @@ export default function Dashboard() {
                   medicines={medicines}
                   today={today}
                   userId={user.uid}
+                  isMobile={isMobile}
                   onSelectMedicine={handleOpenDetail}
                 />
               )}
